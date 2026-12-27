@@ -575,9 +575,13 @@ async function checkout() {
   /* نفس الطلب = نفس الرقم السري، علشان لو النت قطع وبعته تاني مايتسجلش مرتين */
   const sig = JSON.stringify([items, c]);
   lastReq = lastReq || readStore(REQ_KEY, null);
-  if (lastReq?.sig !== sig) lastReq = { sig, key: Date.now().toString(36) + Math.random().toString(36).slice(2, 10) };
+  if (lastReq?.sig !== sig) lastReq = { sig, key: Date.now().toString(36) + Math.random().toString(36).slice(2, 10), t: Date.now() };
   writeStore(REQ_KEY, lastReq);
   c.req = lastReq.key;
+  if (CAPTCHA_KEY) {
+    if (!captchaToken) return toast("استنى التحقق «مش روبوت» يخلص ودوس تأكيد تاني");
+    c.captcha = captchaToken;
+  }
   let order;
   sending = true;
   $("#checkout").disabled = true;
@@ -587,7 +591,7 @@ async function checkout() {
     toast(e.rejected ? e.message : "تعذر إرسال الطلب، اتأكد من النت ودوس تأكيد تاني (مش هيتسجل مرتين)");
     if (e.rejected) await reload();
     return;
-  } finally { sending = false; $("#checkout").disabled = false; $("#checkout").textContent = "تأكيد الطلب"; }
+  } finally { resetCaptcha(); sending = false; $("#checkout").disabled = false; $("#checkout").textContent = "تأكيد الطلب"; }
 
   lastReq = null;
   writeStore(REQ_KEY, null);
@@ -619,6 +623,22 @@ async function checkout() {
   $("#modal").scrollTop = 0;
 }
 
+/* Cloudflare Turnstile: كل توكن بيتستخدم مرة واحدة */
+const CAPTCHA_KEY = window.STORE_CONFIG?.turnstileSiteKey || "";
+let captchaToken = "", captchaId = null;
+function resetCaptcha() { captchaToken = ""; if (captchaId !== null) window.turnstile.reset(captchaId); }
+if (CAPTCHA_KEY) {
+  const box = document.createElement("div");
+  $("#forgetMe").before(box);
+  window.onTurnstile = () => {
+    captchaId = window.turnstile.render(box, { sitekey: CAPTCHA_KEY, "response-field": false,
+      callback: t => captchaToken = t, "expired-callback": () => captchaToken = "", "error-callback": () => { captchaToken = ""; } });
+  };
+  const js = document.createElement("script");
+  js.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstile&render=explicit";
+  js.onerror = () => toast("تعذر تحميل التحقق، حدّث الصفحة");
+  document.head.append(js);
+}
 const clearError = () => { $$("#orderForm .bad").forEach(x => x.classList.remove("bad")); $$("#orderForm .field-error").forEach(x => x.remove()); };
 
 /* ---------- النوافذ (زر الرجوع في الموبايل بيقفلها) ---------- */
@@ -800,7 +820,7 @@ function bind() {
   };
   const form = $("#orderForm");
   form.elements.gov.onchange = renderCart;
-  form.oninput = () => { clearError(); const f = Object.fromEntries(new FormData(form)); writeStore(CUSTOMER_KEY, Object.fromEntries(SAVED_FIELDS.map(k => [k, f[k]]))); updatePay(); };
+  form.oninput = () => { clearError(); const f = Object.fromEntries(new FormData(form)); writeStore(CUSTOMER_KEY, { ...Object.fromEntries(SAVED_FIELDS.map(k => [k, f[k]])), t: Date.now() }); updatePay(); };
   form.onsubmit = e => { e.preventDefault(); checkout(); };
   form.onkeydown = e => { if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); if (e.target.name === "coupon") $("#applyCoupon").click(); else checkout(); } };
   $("#checkout").onclick = checkout;
@@ -853,7 +873,17 @@ async function start() {
   cart = readList(CART_KEY);
   paintTabs();
   favs = readList(FAV_KEY);
-  Object.entries(readStore(CUSTOMER_KEY, {})).forEach(([k, v]) => { if (!SAVED_FIELDS.includes(k)) return; const el = $(`#orderForm [name="${k}"]`); if (el) el.value = v; });
+  /* بيانات الزبون بتتمسح من الجهاز بعد ١٥ يوم من آخر تعديل، ومحاولة الطلب المعلقة بعد يوم */
+const dropStore = key => { try { localStorage.removeItem(key); } catch {} };
+let savedCustomer = readStore(CUSTOMER_KEY, null);
+if (savedCustomer && !savedCustomer.t) writeStore(CUSTOMER_KEY, savedCustomer = { ...savedCustomer, t: Date.now() });
+if (savedCustomer && Date.now() - savedCustomer.t > 15 * 864e5) { dropStore(CUSTOMER_KEY); savedCustomer = null; }
+if (Date.now() - (readStore(REQ_KEY, null)?.t || 0) > 864e5) dropStore(REQ_KEY);
+$("#forgetMe").onclick = () => {
+  dropStore(CUSTOMER_KEY); dropStore(REQ_KEY); lastReq = null;
+  SAVED_FIELDS.forEach(k => { const el = $(`#orderForm [name="${k}"]`); if (el) el.value = ""; });
+};
+Object.entries(savedCustomer || {}).forEach(([k, v]) => { if (!SAVED_FIELDS.includes(k)) return; const el = $(`#orderForm [name="${k}"]`); if (el) el.value = v; });
   history.scrollRestoration = "manual";
   category = history.state?.cat || "";
   /* لو الزبون زار قبل كده: المتجر يظهر فورًا من النسخة المحفوظة، والتحديث في الخلفية */
