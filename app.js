@@ -89,11 +89,11 @@ function applySettings() {
   $("#heroArt").innerHTML = s.heroImage ? `<img src="${esc(s.heroImage)}" alt="" decoding="async">` : "";
 
   if (category && category !== "الكل" && category !== SALE && !s.categories.includes(category)) category = "";
-  if (sub && !liveSubs(category).includes(sub)) sub = "";
+  if (sub && !subsIn(category).includes(sub)) sub = "";
   const cats = ["الكل", ...s.categories, ...(data.products.some(onSale) ? [SALE] : [])];
   const catLink = c => `<a href="#products" data-cat="${esc(c)}" class="${c === SALE ? "sale" : ""}${c === category ? " active" : ""}">${esc(catName(c))}</a>`;
   $("#mainNav").innerHTML = cats.map(catLink).join("");
-  $("#menuLinks").innerHTML = cats.map(c => catLink(c) + liveSubs(c).map(x => `<a href="#products" data-cat="${esc(c)}" data-sub="${esc(x)}" class="sub-link${c === category && x === sub ? " active" : ""}">${esc(x)}</a>`).join("")).join("") + `<hr><a href="#track">تتبع طلبك</a><a href="#contact">تواصل معنا</a>`;
+  $("#menuLinks").innerHTML = cats.map(c => catLink(c) + subsIn(c).map(x => `<a href="#products" data-cat="${esc(c)}" data-sub="${esc(x)}" class="sub-link${c === category && x === sub ? " active" : ""}">${esc(x)}</a>`).join("")).join("") + `<hr><a href="#track">تتبع طلبك</a><a href="#contact">تواصل معنا</a>`;
   $("#filters").innerHTML = cats.map(c => `<button class="filter${c === category ? " active" : ""}" data-cat="${esc(c)}">${c === "الكل" ? "الكل" : esc(catName(c))}</button>`).join("");
   /* مربعات الأقسام: بس الأقسام اللي فيها منتجات */
   const tiles = s.categories.filter(c => data.products.some(p => p.category === c));
@@ -102,6 +102,7 @@ function applySettings() {
     return `<a href="#products" data-cat="${esc(c)}"><span>${p ? `<img src="${esc(thumbOf(p.images[0]))}" alt="" loading="lazy">` : art(c)}</span><b>${esc(c)}</b></a>`;
   }).join("");
   $("#cats").classList.toggle("hidden", tiles.length < 2);
+  $("#subHome").innerHTML = s.categories.filter(c => subsIn(c).length).map(c => `<h3>${esc(c)}</h3><div class="sub-tiles">${subsIn(c).map(x => subTile(c, x)).join("")}</div>`).join("");
   $("#deliveryNote").textContent = freeRule(s) || "نأكد معك التفاصيل";
   $("#contact").classList.toggle("hidden", !waNumber(s.phone));
 
@@ -114,8 +115,12 @@ function applySettings() {
     .filter(x => safeLink(x[1])).map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>`).join("");
 }
 
-/* الأقسام الفرعية اللي فيها منتجات بس */
-const liveSubs = c => (data.settings.subcategories?.[c] || []).filter(x => data.products.some(p => p.category === c && p.subcategory === x));
+const subsIn = c => data.settings.subcategories?.[c] || [];
+/* خانة القسم الفرعي: صورة أول منتج فيه، ولو لسه فاضي رسمة القسم */
+function subTile(c, x, tag = "a") {
+  const p = data.products.find(p => p.category === c && (!x || p.subcategory === x) && p.images[0]);
+  return `<${tag} ${tag === "a" ? 'href="#products"' : 'type="button"'} data-cat="${esc(c)}" data-sub="${esc(x)}"${tag === "button" && x === sub ? ' class="active"' : ""}><span>${p ? `<img src="${esc(thumbOf(p.images[0]))}" alt="" loading="lazy">` : art(c)}</span><b>${x ? esc(x) : "الكل"}</b></${tag}>`;
+}
 const pieces = n => n === 1 ? "قطعة" : n === 2 ? "قطعتين" : `${num(n)} ${n <= 10 ? "قطع" : "قطعة"}`;
 const catName = c => c === "الكل" ? "كل المنتجات" : c === SALE ? "التخفيضات" : c;
 const isHome = () => !category && !favOnly && !$("#search").value.trim();
@@ -237,8 +242,8 @@ function renderProducts(animate = false) {
   grid.classList.toggle("animate", animate);
   grid.innerHTML = items.slice(0, home ? HOME_COUNT : shown).map(card).join("");
   const title = favOnly ? "المفضلة" : q ? "نتائج البحث" : home ? (items.length > HOME_COUNT ? "وصل حديثًا" : "منتجاتنا") : catName(category) + (sub ? ` · ${sub}` : "");
-  const subs = !q && !favOnly ? liveSubs(category) : [];
-  $("#subfilters").innerHTML = subs.length ? ["", ...subs].map(x => `<button class="filter${x === sub ? " active" : ""}" data-cat="${esc(category)}" data-sub="${esc(x)}">${x ? esc(x) : "الكل"}</button>`).join("") : "";
+  const subs = !q && !favOnly ? subsIn(category) : [];
+  $("#subfilters").innerHTML = subs.length ? ["", ...subs].map(x => subTile(category, x, "button")).join("") : "";
   $("#subfilters").classList.toggle("hidden", !subs.length);
   $("#gridTitle").textContent = title;
   $("#crumb").textContent = title;
@@ -626,10 +631,21 @@ async function checkout() {
     <ul>${order.items.map(x => `<li>${esc(x.name)} × ${x.qty}</li>`).join("")}</ul>
     ${payBox}${transferBox}${depBox}
     ${needsProof ? `<p>${s.holdHours === "0" ? "حوّل وابعت الصورة علشان نأكد طلبك." : `المنتجات محجوزة ليك ${s.holdHours === "1" ? "ساعة" : s.holdHours === "2" ? "ساعتين" : `${num(Number(s.holdHours))} ${Number(s.holdHours) <= 10 ? "ساعات" : "ساعة"}`}، حوّل وابعت الصورة قبلها.`}</p>` : ""}
-    ${url ? `<p>${needsProof ? "بعد التحويل خد <b>سكرين شوت</b> وابعتها على واتساب من الزرار اللي تحت." : "ابعت التفاصيل على واتساب علشان التأكيد يبقى أسرع."}</p><a class="button${needsProof ? " full" : ""}" href="${esc(url)}" target="_blank" rel="noopener">${needsProof ? "ابعت السكرين على واتساب" : "إرسال على واتساب"}</a>` : "<p>هنتواصل معاك لتأكيد الطلب.</p>"}</div>`;
+    ${url ? `<p>${needsProof ? "بعد التحويل خد <b>سكرين شوت</b> وابعتها على واتساب من الزرار اللي تحت." : "ابعت التفاصيل على واتساب علشان التأكيد يبقى أسرع."}</p><a class="button${needsProof ? " full" : ""}" href="${esc(url)}" target="_blank" rel="noopener">${needsProof ? "ابعت السكرين على واتساب" : "إرسال على واتساب"}</a>` : "<p>هنتواصل معاك لتأكيد الطلب.</p>"}${order.no ? '<p><button class="button" id="cancelMine">إلغاء الطلب</button></p>' : ""}</div>`;
   $("#detail").onclick = null;
+  const mine = $("#cancelMine");
+  if (mine) mine.onclick = () => cancelByBuyer(mine, order.no, c.mobile, () => { $("#detail .done").innerHTML = `<h2>اتلغى الطلب رقم ${order.no}</h2><p>${CANCELLED_NOTE}</p>`; });
   swapLayer("#modal");
   $("#modal").scrollTop = 0;
+}
+
+/* الزبون يلغي طلبه طالما المتجر لسه ماأكدوش */
+const CANCELLED_NOTE = "لو كنت حوّلت فلوس، تواصل مع المتجر علشان ترجعلك.";
+async function cancelByBuyer(button, no, mobile, after) {
+  if (!confirm(`تلغي الطلب رقم ${no}؟ الإلغاء نهائي.`)) return;
+  button.disabled = true;
+  try { await DB.cancelOrder(no, mobile); after(); toast("اتلغى الطلب"); reload(); }
+  catch (e) { toast(e.message); button.disabled = false; }
 }
 
 const clearError = () => { $$("#orderForm .bad").forEach(x => x.classList.remove("bad")); $$("#orderForm .field-error").forEach(x => x.remove()); };
@@ -845,6 +861,11 @@ function bind() {
       const at = ["new", "confirmed", "shipped", "done"].indexOf(o?.status);
       out.textContent = o ? `طلب #${o.no}: ${TRACK[o.status] || o.status} · ${money(o.total)}` : "مفيش طلب بالبيانات دي";
       if (o && at >= 0) out.insertAdjacentHTML("beforeend", `<ol style="list-style:none;padding:0">${["استلمنا الطلب", "اتأكد", "اتشحن", "وصل"].map((t, i) => `<li style="opacity:${i <= at ? 1 : .35}">${i <= at ? "✅" : "⬜"} ${t}</li>`).join("")}</ol>`);
+      if (o?.status === "new") {
+        out.insertAdjacentHTML("beforeend", '<p><button type="button" class="button">إلغاء الطلب</button></p>');
+        const b = out.querySelector("button");
+        b.onclick = () => cancelByBuyer(b, no, mobile, () => { out.textContent = `طلب #${no}: ملغي. ${CANCELLED_NOTE}`; });
+      }
     } catch { out.textContent = "تعذر التتبع، جرّب تاني"; }
     finally { button.disabled = false; }
   };

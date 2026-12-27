@@ -252,3 +252,6 @@ body.panel .empty{padding:56px 20px;background:var(--card);border-width:1px}
 
 #setBack{position:sticky;top:8px;z-index:30;margin-bottom:10px;background:var(--card)}
 #setMenu button>:last-child:not(span){scale:-1 1}
+
+#subCats{display:grid;gap:14px}
+#subCats:empty{display:none}

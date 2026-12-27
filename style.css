@@ -566,5 +566,14 @@ html[data-shape=round]{--radius:20px}html[data-shape=sharp]{--radius:2px}
 .shop .search-box input:focus-visible { outline:0 }
 
 /* الأقسام الفرعية */
-.sub-filters{margin:-8px 0 18px}
+.sub-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:12px;max-width:720px;margin:0 auto 20px}
+.sub-tiles>*{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;padding:0;border:0;background:none;color:inherit;font:inherit;font-size:13px;font-weight:700;text-align:center;cursor:pointer}
+.sub-tiles span{display:grid;place-items:center;width:100%;aspect-ratio:1;overflow:hidden;border-radius:var(--radius);border:2px solid var(--line);background:var(--soft)}
+.sub-tiles img{width:100%;height:100%;object-fit:cover}
+.sub-tiles .art{width:60%;height:60%}
+.sub-tiles .active span{border-color:var(--accent)}
+.sub-tiles .active b{color:var(--accent)}
+#subHome{padding:28px var(--gutter) 0}
+#subHome:empty,body:not(.home) #subHome,body.searching #subHome,body.failed #subHome{display:none}
+#subHome h3{text-align:center;margin:0 0 12px}
 #menuLinks a.sub-link{padding-inline-start:24px;font-size:.9em;opacity:.8}

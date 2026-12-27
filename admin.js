@@ -126,6 +126,8 @@ function render() {
 function readSettings() {
   const f = $("#settingsForm").elements, next = { ...data.settings, ...pictures };
   for (const k of TEXT_FIELDS) next[k] = f[k]?.value.trim() ?? data.settings[k];
+  /* خانة اللون مابتقبلش قيمة فاضية (بتبقى أسود): لو صاحب المتجر ماختارش لون تاني، نحفظه فاضي */
+  if (f.accent2.dataset.unset) next.accent2 = "";
   next.categories = split(f.categories.value).filter(c => c !== "الكل");
   subFields();
   next.subcategories = Object.fromEntries([...$("#subCats").querySelectorAll("input")].map(i => [i.dataset.sub, split(i.value).filter(c => c !== "الكل")]).filter(x => x[1].length));
@@ -153,7 +155,7 @@ function readSettings() {
   for (const k of ["delivery", "freeOver"]) {
     if (next[k] === "") continue;
     const n = toNumber(next[k]);
-    if (Number.isNaN(n)) throw new Error("سعر التوصيل لازم يكون رقم صفر أو أكبر");
+    if (Number.isNaN(n)) throw new Error(k === "delivery" ? "سعر التوصيل لازم يكون رقم صفر أو أكبر" : "مبلغ التوصيل المجاني لازم يكون رقم صفر أو أكبر");
     next[k] = String(n);
   }
   if (next.fbPixel && !/^\d{5,20}$/.test(next.fbPixel)) throw new Error("رقم Facebook Pixel أرقام بس");
@@ -276,6 +278,7 @@ function renderOrders() {
   $("#orders").innerHTML = visible.slice(0, shownOrders).map(o => `<div class="order" data-id="${esc(o.id)}" data-status="${esc(o.status)}">
     <header><b>#${esc(o.no || "")} ${esc(o.customer.name)} <em>${STATUS[o.status] || ""}</em></b><span>${new Date(o.createdAt).toLocaleString("ar-EG-u-nu-latn", { dateStyle: "medium", timeStyle: "short" })}</span></header>
     <p><a class="phone" dir="ltr" href="tel:${esc(o.customer.mobile)}">${esc(o.customer.mobile)}</a></p><p>${esc([o.customer.gov, o.customer.address].filter(Boolean).join(" - "))}</p>
+    ${o.status === "cancelled" && o.customer.cancelledBy === "customer" ? '<p class="held">❌ الزبون هو اللي لغى الطلب</p>' : ""}
     ${o.status !== "cancelled" && before(o) ? `<p class="paid">⭐ زبون متكرر: استلم ${num(before(o))} قبل كده</p>` : ""}
     ${blocked?.includes(o.customer.mobile) ? '<p class="held">🚫 الرقم ده محظور</p>' : o.status === "new" && o.customer.review ? `<p class="held">⚠️ مراجعة: ${esc(o.customer.review)}</p>` : ""}
     ${o.customer.notes ? `<p>ملاحظات: ${esc(o.customer.notes)}</p>` : ""}
@@ -351,13 +354,18 @@ async function pollOrders() {
     if (orders.some(o => purgeDate(o) && purgeDate(o) <= Date.now())) return await loadOrders();
     if (DB.latestOrder) {
       const [last] = await DB.latestOrder();
-      if (!last || orders.some(o => o.id === last.id)) return;
+      /* مفيش طلب جديد، ومفيش طلب مستني اتلغى من الزبون: مانحمّلش القايمة كلها */
+      const waiting = orders.filter(o => o.status === "new").length;
+      if ((!last || orders.some(o => o.id === last.id)) && (!waiting || await DB.countNew() === waiting)) return;
     }
     const known = new Set(orders.map(o => o.id)), next = await DB.listOrders();
     const added = next.filter(o => !known.has(o.id)).length;
+    const gone = next.filter(o => o.customer.cancelledBy === "customer" && orders.some(x => x.id === o.id && x.status === "new")).length;
     orders = next;
+    if (gone) data = await DB.load(true).catch(() => data); /* الكمية رجعت للمخزون */
     custLog = await DB.customerLog().catch(() => custLog);
     renderOrders(); render();
+    if (gone) toast(`❌ الزبون لغى ${num(gone)} طلب`);
     if (added) toast(`🔔 وصلك ${num(added)} طلب جديد`);
   } catch {}
 }
@@ -431,6 +439,7 @@ function fillSettings() {
   const f = $("#settingsForm");
   for (const k of TEXT_FIELDS) if (f.elements[k]) f.elements[k].value = data.settings[k];
   f.elements.categories.value = data.settings.categories.join("، ");
+  f.elements.accent2.dataset.unset = data.settings.accent2 ? "" : "1";
   f.elements.categories.onchange = () => subFields();
   subFields(data.settings.subcategories || {});
   if (secret) for (const k of PRIVATE) f.elements[k].value = secret[k] ?? "";
@@ -440,6 +449,8 @@ function fillSettings() {
 }
 function markSwatch() {
   const v = $("#settingsForm").elements.accent.value.toLowerCase();
+  const second = $("#settingsForm").elements.accent2;
+  if (second.dataset.unset) second.value = v;
   $("#accentHex").textContent = v.toUpperCase();
   $$("#swatches button").forEach(b => b.classList.toggle("on", b.dataset.color === v));
   const f = $("#settingsForm").elements;
@@ -447,7 +458,7 @@ function markSwatch() {
 }
 function setColors(one, two) {
   const f = $("#settingsForm").elements;
-  f.accent.value = one; f.accent2.value = two;
+  f.accent.value = one; f.accent2.value = two; f.accent2.dataset.unset = "";
   markSwatch(); touchSettings();
   applyBrand({ ...data.settings, theme: f.theme.value, accent: one, accent2: two });
 }
@@ -633,6 +644,7 @@ async function start() {
   };
   $("#settingsForm").oninput = e => {
     if (e.target.type === "file") return;
+    if (e.target.name === "accent2") e.target.dataset.unset = "";
     if (["accent", "accent2", "theme"].includes(e.target.name)) markSwatch();
     touchSettings();
   };

@@ -28,9 +28,10 @@ const DB = (() => {
       async logout(){sessionStorage.removeItem("shop_session")},async changePassword(p){await this.register(p)},
       async saveSettings(s){state.settings=s;return s},async saveProduct(p){delete p.base;p.id||=newId("p");let i=state.products.findIndex(x=>x.id===p.id);if(i<0)state.products.unshift(p);else state.products[i]=p;return p},
       async deleteProduct(p){state.products=state.products.filter(x=>x.id!==p.id)},
+      async cancelOrder(no,m){const o=state.orders.find(o=>o.no===no&&o.customer.mobile===m);if(!o||o.status!=="new")throw Error("مينفعش تلغي الطلب ده من هنا، تواصل مع المتجر");o.status="cancelled";o.customer={...o.customer,cancelledBy:"customer"}},
       async createOrder(items,c){const rows=items.map(x=>({...x,...state.products.find(p=>p.id===x.id)}));const o={id:newId("o"),no:(state.seq=Math.max(state.seq||1000,...state.orders.map(o=>o.no))+1),createdAt:new Date().toISOString(),status:"new",customer:c,items:rows,...orderTotals(rows,state.settings,c.gov)};const pct=c.coupon&&await api.checkCoupon(c.coupon);if(pct){o.coupon=c.coupon;o.discount=Math.round(o.sub*pct/100);o.total-=o.discount}if(c.payment==="deposit")o.customer={...c,deposit:depositAmount(state.settings,o.total)};state.orders.unshift(o);return o},
       async listOrders(){return state.orders},async setOrderStatus(id,status){state.orders=state.orders.map(o=>o.id===id?{...o,status,doneAt:status==="done"?(o.status==="done"&&o.doneAt||Date.now()):null}:o)},async deleteOrder(id){const o=state.orders.find(x=>x.id===id);if(o?.status==="done"){const {status,createdAt,total,fee,items}=o;(state.archive||=[]).push({status,createdAt,total,fee,items})}state.orders=state.orders.filter(x=>x.id!==id)}};
-    for(const k of ["register","saveSettings","saveProduct","deleteProduct","createOrder","setOrderStatus","deleteOrder","savePrivate","requestStock","deleteRequest","purgeStatus"]){const f=api[k].bind(api);api[k]=async(...a)=>{const r=await f(...a);localStorage.setItem("demo_store",JSON.stringify(state));return r}}
+    for(const k of ["register","saveSettings","saveProduct","deleteProduct","createOrder","cancelOrder","setOrderStatus","deleteOrder","savePrivate","requestStock","deleteRequest","purgeStatus"]){const f=api[k].bind(api);api[k]=async(...a)=>{const r=await f(...a);localStorage.setItem("demo_store",JSON.stringify(state));return r}}
     return api;
   }
   function remote(){
@@ -103,6 +104,7 @@ const DB = (() => {
         await removeImages((r.oldImages||[]).filter(x=>!imgs.includes(x)));return {...r.data,id}},
       async deleteProduct(p){const sid=await shopId();await must(owner("/rest/v1/products?shop_id=eq."+sid+"&id=eq."+encodeURIComponent(p.id),{method:"DELETE",headers:{Prefer:"return=representation"}}));await removeImages(p.images)},
       async createOrder(items,customer){return send("/rest/v1/rpc/create_order",{method:"POST",body:{p_shop_slug:SLUG,p_items:items,p_customer:customer}}).then(r=>{if(r?.error)throw Object.assign(Error(r.error),{rejected:true});return r}).catch(e=>{if(e.status>=400&&e.status<500)e.rejected=true;throw e}).finally(dropCache)},
+      async cancelOrder(no,mobile){let r;try{r=await send("/rest/v1/rpc/cancel_order",{method:"POST",body:{p_shop_slug:SLUG,p_no:no,p_mobile:mobile}})}catch(e){if(e.status===404)throw Error("الإلغاء لسه مش متاح، تواصل مع المتجر");throw e}if(r?.error)throw Error(r.error);dropCache()},
       async reviews(pid){return send("/rest/v1/rpc/product_reviews",{method:"POST",body:{p_shop_slug:SLUG,p_product:pid}})},
       async addReview(pid,no,mobile,stars,comment){return send("/rest/v1/rpc/add_review",{method:"POST",body:{p_shop_slug:SLUG,p_product:pid,p_no:no,p_mobile:mobile,p_stars:stars,p_comment:comment}})},
       async listReviews(){const sid=await shopId();return owner("/rest/v1/reviews?shop_id=eq."+sid+"&select=id,product_id,name,stars,comment&order=created_at.desc&limit=200")},
@@ -119,6 +121,7 @@ const DB = (() => {
       async resetPassword(token,password){return send("/auth/v1/user",{method:"PUT",body:{password},token})},
       async purgeStatus(){return owner("/rest/v1/rpc/purge_status",{method:"POST",body:{p_shop_id:await shopId()}})},
       async latestOrder(){return owner("/rest/v1/orders?shop_id=eq."+await shopId()+"&select=id&order=created_at.desc&limit=1")},
+      async countNew(){return (await owner("/rest/v1/orders?shop_id=eq."+await shopId()+"&status=eq.new&select=id")).length},
       async report(){return owner("/rest/v1/rpc/sales_report",{method:"POST",body:{p_shop_id:await shopId()}})},
       async checkCoupon(code){return send("/rest/v1/rpc/check_coupon",{method:"POST",body:{p_shop_slug:SLUG,p_code:code}})},
       async trackOrder(no,mobile){return send("/rest/v1/rpc/track_order",{method:"POST",body:{p_shop_slug:SLUG,p_no:no,p_mobile:mobile}})},
