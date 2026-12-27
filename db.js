@@ -19,11 +19,7 @@ const DB = (() => {
       async checkCoupon(c){const l=priv().coupons.split("\n").map(x=>x.split("=").map(y=>y.trim())).find(x=>x[0]===c.toUpperCase());return l?Number(l[1]):null},
       async trackOrder(n,m){return state.orders.find(o=>o.no===n&&o.customer.mobile===m)||null},
       async report(){const d=[...state.orders,...(state.archive||[])].filter(o=>o.status==="done"),q={};d.forEach(o=>o.items.forEach(i=>q[i.name]=(q[i.name]||0)+i.qty));return {periods:[{name:"كل الوقت",count:d.length,total:d.reduce((a,o)=>a+o.total-(o.fee||0),0)}],top:Object.entries(q).map(([name,qty])=>({name,qty}))}},
-      async purgeStatus(){const now=Date.now(),p=state.purge||={last_at:null,last_count:0};
-        for(const o of state.orders)if(o.status==="done")o.doneAt||=now;
-        const gone=state.orders.filter(o=>o.status==="done"&&now>=o.doneAt+15*864e5);
-        if(gone.length){for(const o of gone)await api.deleteOrder(o.id);p.last_at=now;p.last_count=gone.length}
-        return {last_at:p.last_at,last_count:p.last_count}},
+      async purgeStatus(){const p=state.purge||={last_at:null,last_count:0};return {last_at:p.last_at,last_count:p.last_count}},
       async backup(){const {pass,...d}=state;return d},testNotify:no("الإشعار"),recover:no("استرجاع كلمة السر"),
       async load(admin){return {status:{active:true},settings:normalizeSettings(state.settings),products:state.products.map(normalizeProduct).filter(p=>admin||!p.hidden)}},
       async hasAccount(){return !!state.pass},async isLoggedIn(){return sessionStorage.getItem("shop_session")===state.pass&&!!state.pass},

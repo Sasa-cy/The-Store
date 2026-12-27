@@ -347,7 +347,14 @@ function productClick(e) {
     buyNow = { id: p.id, ...choice };
     setStep("info");
     renderCart();
-    return swapLayer("#drawer");
+    // #region agent log
+    fetch('http://127.0.0.1:7513/ingest/fa3aa903-a2ed-48fa-8b92-e1a4b0a467c5',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'533987'},body:JSON.stringify({sessionId:'533987',location:'app.js:productClick',message:'buy now before layer',data:{len:history.length,hadLayer:!!history.state?.layer,branch:'openLayer'},timestamp:Date.now(),hypothesisId:'A',runId:'post-fix'})}).catch(()=>{});
+    // #endregion
+    openLayer("#drawer");
+    // #region agent log
+    fetch('http://127.0.0.1:7513/ingest/fa3aa903-a2ed-48fa-8b92-e1a4b0a467c5',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'533987'},body:JSON.stringify({sessionId:'533987',location:'app.js:productClick',message:'buy now after layer',data:{len:history.length,hadLayer:!!history.state?.layer},timestamp:Date.now(),hypothesisId:'A',runId:'post-fix'})}).catch(()=>{});
+    // #endregion
+    return;
   }
   if (b.dataset.id) goProduct(b.dataset.id);
 }
@@ -666,6 +673,9 @@ function hideLayers() {
 function closeAll() {
   if (closing) return;
   const wasLayer = history.state?.layer;
+  // #region agent log
+  fetch('http://127.0.0.1:7513/ingest/fa3aa903-a2ed-48fa-8b92-e1a4b0a467c5',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'533987'},body:JSON.stringify({sessionId:'533987',location:'app.js:closeAll',message:'close layer',data:{wasLayer,len:history.length,buyNow:!!buyNow},timestamp:Date.now(),hypothesisId:'B',runId:'post-fix'})}).catch(()=>{});
+  // #endregion
   hideLayers();
   if (wasLayer) { closing = true; history.back(); setTimeout(() => closing = false, 400); }
   else if (location.hash.startsWith("#p=")) history.replaceState(null, "", pageUrl());
