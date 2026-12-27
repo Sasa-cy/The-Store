@@ -4,7 +4,9 @@ let settingsDirty = false, saving = false, secret = null, formDirty = false, bus
 let shownOrders = 50, purge = null, onlyOut = false, orderFilter = "", ordersLoaded = false, wanted = [];
 const SWATCHES = ["#8a5a3b","#141312","#b23a48","#e0576b","#d9480f","#e8890c","#b08900","#2f7d4f","#0f766e","#0e7490","#1d4ed8","#4338ca","#7c3aed","#a21caf","#be185d","#475569"];
 let data, orders = [], images = [], custLog = null, blocked = null, editId = "", editBase = null, pictures = { logo: "", heroImage: "" };
-const STATUS = { new: "جديد", confirmed: "تم التأكيد", shipped: "في الشحن", done: "تم التسليم" };
+const STATUS = { new: "جديد", confirmed: "تم التأكيد", shipped: "في الشحن", done: "تم التسليم", cancelled: "ملغي" };
+/* نفس قواعد guard_status في قاعدة البيانات */
+const MOVES = { new: ["confirmed", "shipped", "done", "cancelled"], confirmed: ["new", "shipped", "done", "cancelled"], shipped: ["confirmed", "done", "cancelled"], done: ["shipped"], cancelled: [] };
 const TEXT_FIELDS = ["name", "phone", "accent", "announcement", "heroTitle", "heroText", "delivery", "zones", "freeOver", "freeQty", "shipTime", "accent2", "facebook", "instagram", "tiktok", "hours", "address", "policy", "vodafoneCash", "cardLink", "transferInfo", "cod", "deposit", "depositWallet", "depositInsta", "depositLink", "theme", "shape", "eyebrow", "helpTitle", "helpText", "benefit", "proof", "holdHours", "fbPixel", "ttPixel"];
 const split = v => [...new Set(v.split(/[,،]/).map(x => x.trim()).filter(Boolean))];
 const show = id => {
@@ -224,7 +226,7 @@ function exportOrders() {
   const phone = v => /^\d+$/.test(v || "") ? { raw: `"=""${v}"""` } : v;
   const rows = [["رقم الطلب", "التاريخ", "الاسم", "الموبايل", "المحافظة", "العنوان", "المنتجات", "الإجمالي", "الحالة"],
     ...orders.map(o => [o.no, new Date(o.createdAt).toLocaleDateString("en-GB"), o.customer.name, phone(o.customer.mobile), o.customer.gov, o.customer.address,
-      o.items.map(x => `${x.name} ${[x.size, x.color].filter(Boolean).join("/")} × ${x.qty}`).join(" | "), o.total, STATUS[o.status] || "ملغي"])];
+      o.items.map(x => `${x.name} ${[x.size, x.color].filter(Boolean).join("/")} × ${x.qty}`).join(" | "), o.total, STATUS[o.status] || o.status])];
   const url = URL.createObjectURL(new Blob(["\ufeff" + rows.map(r => r.map(v => v?.raw || cell(v)).join(",")).join("\r\n")], { type: "text/csv" }));
   Object.assign(document.createElement("a"), { href: url, download: `orders-${new Date().toISOString().slice(0, 10)}.csv` }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -235,6 +237,7 @@ function statusMessage(o) {
   return `أهلًا ${o.customer.name}، معاك ${data.settings.name}.\nطلب رقم ${o.no}: ${text}\nالإجمالي: ${money(o.total)}${o.fee === null ? " + التوصيل" : ""}`;
 }
 
+const CANCEL_ASK = "تلغي الطلب؟ الإلغاء نهائي، ولو الكمية محجوزة هترجع للمخزون.";
 const NEXT = { new: ["confirmed", "✓ أكد الطلب"], confirmed: ["shipped", "🚚 ابعته للشحن"], shipped: ["done", "✅ اتسلّم"] };
 function renderOrders() {
   const day = new Date().toDateString(), todays = orders.filter(o => new Date(o.createdAt).toDateString() === day), today = todays.filter(o => ["confirmed", "shipped", "done"].includes(o.status)), pending = todays.filter(o => o.status === "new").length;
@@ -250,7 +253,7 @@ function renderOrders() {
   $("#orderFilters").innerHTML = [["", "الكل"], ...Object.entries(STATUS)].map(([k, v]) =>
     `<button class="filter${k === orderFilter ? " active" : ""}" data-status="${k}">${v} (${num(k ? orders.filter(o => o.status === k).length : orders.length)})</button>`).join("");
   $("#orders").innerHTML = visible.slice(0, shownOrders).map(o => `<div class="order" data-id="${esc(o.id)}" data-status="${esc(o.status)}">
-    <header><b>#${esc(o.no || "")} ${esc(o.customer.name)} <em>${STATUS[o.status] || (o.status === "cancelled" ? "ملغي" : "")}</em></b><span>${new Date(o.createdAt).toLocaleString("ar-EG-u-nu-latn", { dateStyle: "medium", timeStyle: "short" })}</span></header>
+    <header><b>#${esc(o.no || "")} ${esc(o.customer.name)} <em>${STATUS[o.status] || ""}</em></b><span>${new Date(o.createdAt).toLocaleString("ar-EG-u-nu-latn", { dateStyle: "medium", timeStyle: "short" })}</span></header>
     <p><a class="phone" dir="ltr" href="tel:${esc(o.customer.mobile)}">${esc(o.customer.mobile)}</a></p><p>${esc([o.customer.gov, o.customer.address].filter(Boolean).join(" - "))}</p>
     ${o.status !== "cancelled" && before(o) ? `<p class="paid">⭐ زبون متكرر: استلم ${num(before(o))} قبل كده</p>` : ""}
     ${blocked?.includes(o.customer.mobile) ? '<p class="held">🚫 الرقم ده محظور</p>' : o.status === "new" && o.customer.review ? `<p class="held">⚠️ مراجعة: ${esc(o.customer.review)}</p>` : ""}
@@ -259,15 +262,16 @@ function renderOrders() {
     ${purgeDate(o) ? `<p class="paid">هيتمسح يوم ${shortDate(purgeDate(o))}</p>` : ""}
     ${o.discount ? `<p>خصم ${esc(o.coupon)}: ${money(o.discount)}</p>` : ""}
     <p class="total"><span>الإجمالي</span><span>${money(o.total)}${o.fee === null ? " + التوصيل" : ""}</span></p>
-    ${o.status === "new" && o.stockHeld === false && ["vodafone", "transfer", "card", "deposit"].includes(o.customer.payment) ? `<p class="held">${o.customer.noHold ? "الكمية مش محجوزة وهتتخصم لما تأكد. راجع التحويل قبل التأكيد." : "⏰ مدة الحجز خلصت والكمية رجعت للمخزون. راجع التحويل قبل ما تأكد."}</p>` : ""}
+    ${o.status === "new" && o.stockHeld === false ? `<p class="held">${o.customer.payment === "cod" ? "⚠️ الكمية مش محجوزة للطلب ده، وهتتخصم لما تأكد." : o.customer.noHold ? "الكمية مش محجوزة وهتتخصم لما تأكد. راجع التحويل قبل التأكيد." : "⏰ مدة الحجز خلصت والكمية رجعت للمخزون. راجع التحويل قبل ما تأكد."}</p>` : ""}
     ${o.customer.payment === "cod" ? '<p class="paid">الدفع عند الاستلام</p>' : o.customer.payment === "deposit" ? `<p class="paid">عربون ${money(o.customer.deposit)} · الباقي ${money(o.total - o.customer.deposit)} · راجع صورة التحويل على واتساب</p>` : o.customer.payment === "vodafone" ? `<p class="paid">فودافون كاش من ${esc(o.customer.payFrom)} · راجع التحويل قبل التأكيد</p>` : o.customer.payment === "transfer" ? '<p class="paid">تحويل · راجع صورة التحويل على واتساب والفلوس قبل التأكيد</p>' : o.customer.payment === "card" ? '<p class="paid">فيزا · راجع الدفع في حساب شركة الدفع قبل التأكيد</p>' : ""}
     
     <div class="actions">
-      <select aria-label="حالة الطلب">${STATUS[o.status] ? "" : '<option selected disabled>ملغي</option>'}${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${k === o.status ? " selected" : ""}>${v}</option>`).join("")}</select>
+      <select aria-label="حالة الطلب"${MOVES[o.status]?.length ? "" : " disabled"}>${[o.status, ...(MOVES[o.status] || [])].map(k => `<option value="${k}"${k === o.status ? " selected" : ""}>${STATUS[k]}</option>`).join("")}</select>
       <a class="button" href="https://wa.me/${waNumber(o.customer.mobile)}?text=${encodeURIComponent(statusMessage(o))}" target="_blank" rel="noopener">واتساب</a>
       <a class="button" href="tel:${esc(o.customer.mobile)}">اتصال</a>
       ${NEXT[o.status] ? `<button class="button dark next" data-next="${NEXT[o.status][0]}">${NEXT[o.status][1]}</button>` : ""}
       ${o.status === "shipped" ? '<button class="button danger" data-act="refuse">رفض الاستلام</button>' : ""}
+      ${["new", "confirmed"].includes(o.status) ? '<button class="button danger" data-act="cancel">إلغاء الطلب</button>' : ""}
       ${blocked ? `<button class="button" data-act="block">${blocked.includes(o.customer.mobile) ? "فك الحظر" : "حظر الرقم"}</button>` : ""}
       <button class="button" data-act="print">طباعة الفاتورة</button>
       <button class="button danger" data-act="delete">حذف</button>
@@ -358,6 +362,20 @@ function renderVariants() {
   $("#variantGrid").innerHTML = sizes.length || colors.length ? variantKeys(sizes, colors).map(k =>
     `<label>${esc(k.split("|").filter(Boolean).join(" · "))}<input data-variant="${esc(k)}" inputmode="numeric" placeholder="0" value="${esc(variantValues[k] ?? "")}"></label>`).join("")
     : '<p class="hint">اكتب المقاسات أو الألوان الأول.</p>';
+}
+
+/* الكمية اتغيرت في السيرفر: نحط الرقم الحالي في الخانات اللي ملمستهاش أو اللي اتغيرت من تحتك */
+async function refreshStock(server) {
+  const f = $("#productForm").elements, cur = normalizeProduct({ ...server, id: editId });
+  if (hasVariants(cur) && f.perVariant.checked) {
+    for (const k in cur.variants) {
+      const was = editBase?.variants?.[k], typed = String(variantValues[k] ?? "").trim(), mine = typed ? toNumber(typed) : 0;
+      if (mine === was || cur.variants[k] !== was) variantValues[k] = cur.variants[k];
+    }
+    renderVariants();
+  } else f.stock.value = cur.stock;
+  editBase = { stock: cur.stock, soldOut: cur.soldOut, variants: { ...cur.variants } };
+  data = await DB.load(true).catch(() => data);
 }
 
 function openForm(p) {
@@ -679,7 +697,7 @@ async function start() {
     if (!p.name) return toast("اكتب اسم المنتج");
     if (p.oldPrice && p.oldPrice <= p.price) return toast("السعر قبل الخصم لازم يكون أكبر من السعر");
     editId = p.id; /* لو النت قطع وجرّب تاني مايتعملش منتج مكرر */
-    if (await apply(e.submitter, () => DB.saveProduct({ ...p }))) {
+    if (await apply(e.submitter, () => DB.saveProduct({ ...p }).catch(async err => { if (err.current) await refreshStock(err.current); throw err; }))) {
       formDirty = false;
       $("#productForm").classList.add("hidden");
     }
@@ -723,6 +741,7 @@ async function start() {
   $("#orders").onchange = e => {
     const id = e.target.closest(".order").dataset.id;
     const select = e.target;
+    if (select.value === "cancelled" && !confirm(CANCEL_ASK)) return renderOrders();
     run(select, async () => { await DB.setOrderStatus(id, select.value); data = await DB.load(true); await loadOrders();
     })
       .then(ok => { if (!ok) renderOrders(); });
@@ -738,6 +757,11 @@ async function start() {
       return run(b, async () => { await DB.setBlocked(mobile, on); await loadOrders(); toast(on ? "اتحظر الرقم" : "اتفك الحظر"); });
     }
     if (b.dataset.act === "print") return printInvoice(orders.find(o => o.id === b.closest(".order").dataset.id));
+    if (b.dataset.act === "cancel") {
+      if (!confirm(CANCEL_ASK)) return;
+      const orderId = b.closest(".order").dataset.id;
+      return run(b, async () => { await DB.setOrderStatus(orderId, "cancelled"); data = await DB.load(true); await loadOrders(); toast("اتلغى الطلب"); });
+    }
     if (b.dataset.act === "refuse") {
       if (!confirm("الزبون رفض الاستلام؟ الطلب هيتلغى والكمية هترجع للمخزون.")) return;
       const orderId = b.closest(".order").dataset.id;

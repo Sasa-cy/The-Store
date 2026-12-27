@@ -579,6 +579,9 @@ async function checkout() {
   if (lastReq?.sig !== sig) lastReq = { sig, key: Date.now().toString(36) + Math.random().toString(36).slice(2, 10), t: Date.now() };
   writeStore(REQ_KEY, lastReq);
   c.req = lastReq.key;
+  /* الإجمالي اللي الزبون شايفه: لو السيرفر حسب أكتر منه، الطلب مايتسجلش */
+  const seen = totals();
+  c.expect = String(seen.total - (coupon ? Math.round(seen.sub * coupon.percent / 100) : 0));
   let order;
   sending = true;
   $("#checkout").disabled = true;
@@ -586,7 +589,7 @@ async function checkout() {
   try { order = await DB.createOrder(items, c); }
   catch (e) {
     toast(e.rejected ? e.message : "تعذر إرسال الطلب، اتأكد من النت ودوس تأكيد تاني (مش هيتسجل مرتين)");
-    if (e.rejected) await reload();
+    if (e.rejected) { await reload(); if (coupon) await $("#applyCoupon").onclick(); }
     return;
   } finally { sending = false; $("#checkout").disabled = false; $("#checkout").textContent = "تأكيد الطلب"; }
 

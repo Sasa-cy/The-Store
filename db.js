@@ -93,11 +93,14 @@ const DB = (() => {
       async logout(){try{const t=await token();if(t)await send("/auth/v1/logout?scope=local",{method:"POST",token:t})}catch{}write(null)},
       async changePassword(password){await owner("/auth/v1/user",{method:"PUT",body:{password}});await owner("/auth/v1/logout?scope=others",{method:"POST"}).catch(()=>{})},
       async saveSettings(v){const sid=await shopId(),old=await settings(),next={...v,logo:await upload(v.logo),heroImage:await upload(v.heroImage)};await must(owner("/rest/v1/settings",{method:"POST",body:{shop_id:sid,data:next},headers:{Prefer:"resolution=merge-duplicates,return=representation"}}));await removeImages([old.logo,old.heroImage].filter(x=>x!==next.logo&&x!==next.heroImage));return next},
-      async saveProduct(p){const sid=await shopId(),old=p.id?(await owner("/rest/v1/products?shop_id=eq."+sid+"&id=eq."+encodeURIComponent(p.id)+"&select=data"))[0]?.data:null;const {base,...q}=p;
-        /* الكميات اللي صاحب المتجر ملمسهاش تفضل زي ما هي في السيرفر (ممكن يكون اتباع منها) */
-        if(hasVariants(q)){if(old&&base){for(const k in q.variants)if(k in (base.variants||{})&&q.variants[k]===base.variants[k]&&old.variants?.[k]!==undefined)q.variants[k]=old.variants[k]}
-          q.stock=Object.values(q.variants).reduce((a,n)=>a+n,0);q.soldOut=q.stock<=0}
-        else if(old&&base&&!hasVariants(base)&&q.stock===base.stock){q.stock=old.stock??"";if(q.soldOut===base.soldOut)q.soldOut=!!old.soldOut}const imgs=[];for(const x of p.images)imgs.push(await upload(x,true));const n={...q,id:q.id||newId("p"),images:imgs};const {id,...data}=n;try{await must(owner("/rest/v1/products",{method:"POST",body:{shop_id:sid,id,data},headers:{Prefer:"resolution=merge-duplicates,return=representation"}}))}catch(e){if(e.status)await removeImages(imgs.filter((x,i)=>x!==p.images[i]));throw e}await removeImages((old?.images||[]).filter(x=>!imgs.includes(x)));return n},
+      async saveProduct(p){const sid=await shopId(),{base,...q}=p,imgs=[];
+        for(const x of p.images)imgs.push(await upload(x,true));
+        const n={...q,id:q.id||newId("p"),images:imgs},{id,...data}=n,fresh=imgs.filter((x,i)=>x!==p.images[i]);
+        /* الدمج بيتعمل في قاعدة البيانات والمنتج مقفول، فمفيش طلب يقع بين القراءة والكتابة */
+        let r;try{r=await owner("/rest/v1/rpc/save_product",{method:"POST",body:{p_shop:sid,p_id:id,p_data:data,p_base:base||null}})}
+        catch(e){if(e.status)await removeImages(fresh);if(e.status===404)throw Error("شغّل ملف fixes-2.sql في Supabase الأول");throw e}
+        if(r.conflict){await removeImages(fresh);throw Object.assign(Error("الكمية اتغيرت وانت بتعدّل. حدّثنا الخانة بالرقم الحالي، راجعها ودوس حفظ"),{current:r.data})}
+        await removeImages((r.oldImages||[]).filter(x=>!imgs.includes(x)));return {...r.data,id}},
       async deleteProduct(p){const sid=await shopId();await must(owner("/rest/v1/products?shop_id=eq."+sid+"&id=eq."+encodeURIComponent(p.id),{method:"DELETE",headers:{Prefer:"return=representation"}}));await removeImages(p.images)},
       async createOrder(items,customer){return send("/rest/v1/rpc/create_order",{method:"POST",body:{p_shop_slug:SLUG,p_items:items,p_customer:customer}}).then(r=>{if(r?.error)throw Object.assign(Error(r.error),{rejected:true});return r}).catch(e=>{if(e.status>=400&&e.status<500)e.rejected=true;throw e}).finally(dropCache)},
       async reviews(pid){return send("/rest/v1/rpc/product_reviews",{method:"POST",body:{p_shop_slug:SLUG,p_product:pid}})},
