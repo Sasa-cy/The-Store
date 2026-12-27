@@ -562,3 +562,5 @@ html[data-shape=round]{--radius:20px}html[data-shape=sharp]{--radius:2px}
 /* زر «اشتري» جنب الإضافة للحقيبة */
 .buy{position:absolute;top:calc(133.33cqw - 44px);left:52px;right:8px;height:36px;border:0;border-radius:var(--pill);background:var(--accent);color:var(--on-accent);font-family:inherit;font-weight:700;font-size:13px;cursor:pointer}
 @media(hover:hover){.quick{left:50%;right:8px;padding:0 4px}.buy{left:8px;right:calc(50% + 4px);opacity:0}.card-wrap:hover .buy,.buy:focus-visible{opacity:1}.card-wrap:has(.pick) .buy{right:8px}.card-wrap:has(.pick) .pick{top:calc(133.33cqw - 52px)}}
+
+.shop .search-box input:focus-visible { outline:0 }
