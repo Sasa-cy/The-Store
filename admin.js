@@ -9,7 +9,7 @@ let data, orders = [], images = [], custLog = null, blocked = null, editId = "",
 const STATUS = { new: "جديد", confirmed: "تم التأكيد", shipped: "في الشحن", done: "تم التسليم", cancelled: "ملغي" };
 /* نفس قواعد guard_status في قاعدة البيانات */
 const MOVES = { new: ["confirmed", "shipped", "done", "cancelled"], confirmed: ["new", "shipped", "done", "cancelled"], shipped: ["confirmed", "done", "cancelled"], done: ["shipped"], cancelled: [] };
-const TEXT_FIELDS = ["name", "phone", "accent", "announcement", "heroTitle", "heroText", "delivery", "zones", "freeOver", "freeQty", "shipTime", "accent2", "facebook", "instagram", "tiktok", "hours", "address", "policy", "vodafoneCash", "cardLink", "transferInfo", "cod", "deposit", "depositWallet", "depositInsta", "depositLink", "theme", "shape", "eyebrow", "helpTitle", "helpText", "benefit", "proof", "holdHours", "fbPixel", "ttPixel"];
+const TEXT_FIELDS = ["codHold", "name", "phone", "accent", "announcement", "heroTitle", "heroText", "delivery", "zones", "freeOver", "freeQty", "shipTime", "accent2", "facebook", "instagram", "tiktok", "hours", "address", "policy", "vodafoneCash", "cardLink", "transferInfo", "cod", "deposit", "depositWallet", "depositInsta", "depositLink", "theme", "shape", "eyebrow", "helpTitle", "helpText", "benefit", "proof", "holdHours", "fbPixel", "ttPixel"];
 const split = v => [...new Set(v.split(/[,،]/).map(x => x.trim()).filter(Boolean))];
 const subsOf = c => data.settings.subcategories?.[c] || [];
 /* كارت لكل قسم رئيسي: فرعياته شرايح، والقيمة متخزنة في خانة مخفية. اللي مكتوب مايضيعش لو الأقسام اتغيرت */
@@ -248,9 +248,26 @@ async function loadReviews() {
   });
 }
 
+function askMove(lines) {
+  return new Promise(done => {
+    const d = document.createElement("dialog");
+    d.innerHTML = '<p style="white-space:pre-line"></p><form method="dialog"><button class="button dark" value="move">انقل المنتجات</button> <button class="button" value="keep">احفظ من غير نقل</button> <button class="button" value="back">تراجع</button></form>';
+    d.querySelector("p").textContent = `غيّرت اسم قسم:\n${lines}`;
+    d.onclose = () => { d.remove(); done(d.returnValue || "back"); };
+    document.body.append(d); d.showModal();
+  });
+}
+
 async function saveSettingsForm() {
   const next = readSettings();
   const f = $("#settingsForm").elements;
+  const moves = sectionMoves(data.settings, next, data.products);
+  let move = false;
+  if (moves.length) {
+    const answer = await askMove(moves.map(m => `• ${num(m.count)} منتج من «${m.sub ?? m.cat}» إلى «${m.to}»`).join("\n"));
+    if (answer === "back") throw new Error("ماتحفظش حاجة");
+    move = answer === "move";
+  }
   /* لو الأكواد والإشعارات متحملتش، ما نقولش «تم الحفظ» وهي ما اتحفظتش */
   if (!secret && PRIVATE.some(k => f[k].value.trim())) throw new Error("أكواد الخصم والإشعارات متحملتش، حدّث الصفحة وجرّب تاني");
   if (secret) {
@@ -259,11 +276,7 @@ async function saveSettingsForm() {
     catch (e) { throw /tg_(token|chat)/.test(e.message) ? new Error("شغّل ملف store-database-structure.sql في Supabase الأول") : e; }
     secret = hidden;
   }
-  /* تغيير اسم قسم: ننقل منتجاته قبل حفظ الإعدادات، فلو النقل فشل مفيش حاجة تتغير */
-  const moves = sectionMoves(data.settings, next, data.products);
-  const lines = moves.map(m => `• ${num(m.count)} منتج من «${m.sub ?? m.cat}» إلى «${m.to}»`).join("\n");
-  if (moves.length && confirm(`غيّرت اسم قسم. تنقل المنتجات للاسم الجديد؟\n${lines}\n\n«إلغاء» = تحفظ من غير نقل`))
-    await DB.renameSections(moves.map(({ count, ...m }) => m));
+  if (move) await DB.renameSections(moves.map(({ count, ...m }) => m));
   await DB.saveSettings(next);
   if (f.password.value) { await DB.changePassword(f.password.value, f.currentPassword.value); f.password.value = f.currentPassword.value = ""; }
   settingsDirty = false;
@@ -413,6 +426,16 @@ async function loadOrders(button) {
 }
 
 /* يشوف الطلبات الجديدة كل دقيقة من غير ما يزعج صاحب المتجر */
+async function changeStatus(id, status) {
+  const old = orders.find(o => String(o.id) === String(id));
+  await DB.setOrderStatus(id, status);
+  /* المنتجات بتتحمل تاني بس لو المخزون اتغير */
+  if (status === "cancelled" || !old || (old.status === "new" && old.customer.noHold)) data = await DB.load(true);
+  await fetchOrders();
+  if (status === "done" || status === "cancelled" || old?.status === "done") custLog = await DB.customerLog().catch(() => custLog);
+  renderOrders(); render();
+}
+
 async function pollOrders() {
   if (!ordersLoaded || saving || document.hidden || $("#app").classList.contains("hidden") || document.activeElement?.closest("#orders")) return;
   try {
@@ -848,7 +871,7 @@ async function start() {
     const id = e.target.closest(".order").dataset.id;
     const select = e.target;
     if (select.value === "cancelled" && !confirm(CANCEL_ASK)) return renderOrders();
-    run(select, async () => { await DB.setOrderStatus(id, select.value); data = await DB.load(true); await loadOrders();
+    run(select, async () => { await changeStatus(id, select.value);
     })
       .then(ok => { if (!ok) renderOrders(); });
   };
@@ -867,12 +890,12 @@ async function start() {
     if (b.dataset.act === "cancel") {
       if (!confirm(CANCEL_ASK)) return;
       const orderId = b.closest(".order").dataset.id;
-      return run(b, async () => { await DB.setOrderStatus(orderId, "cancelled"); data = await DB.load(true); await loadOrders(); toast("اتلغى الطلب"); });
+      return run(b, async () => { await changeStatus(orderId, "cancelled"); toast("اتلغى الطلب"); });
     }
     if (b.dataset.act === "refuse") {
       if (!confirm("الزبون رفض الاستلام؟ الطلب هيتلغى والكمية هترجع للمخزون.")) return;
       const orderId = b.closest(".order").dataset.id;
-      return run(b, async () => { await DB.setOrderStatus(orderId, "cancelled"); data = await DB.load(true); await loadOrders(); toast("اتسجل إنه رفض الاستلام"); });
+      return run(b, async () => { await changeStatus(orderId, "cancelled"); toast("اتسجل إنه رفض الاستلام"); });
     }
     if (b.dataset.act !== "delete") return;
     const id = b.closest(".order").dataset.id;

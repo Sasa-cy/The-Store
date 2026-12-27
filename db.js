@@ -69,7 +69,7 @@ const DB = (() => {
       return refreshing}
     async function owner(path,opts={}){const t=await token();if(!t)throw Object.assign(Error("الجلسة انتهت، سجّل الدخول من جديد"),{expired:true});return send(path,{...opts,token:t})}
     /* Supabase بيرجّع 1000 صف بالكتير في المرة، فبنحمّل على دفعات لحد ما يخلصوا */
-    async function every(path,limit=Infinity){const out=[];while(out.length<limit){const page=await owner(`${path}&limit=${Math.min(1000,limit-out.length)}&offset=${out.length}`);if(!page.length)break;out.push(...page)}return out}
+    async function every(path,limit=Infinity){const out=[];while(out.length<limit){const page=await owner(`${path}&limit=${Math.min(1000,limit-out.length)}&offset=${out.length}`);out.push(...page);if(page.length<1000)break}return out}
     /* لو صف جديد وصل بين دفعتين، ممكن صف يتكرر */
     const unique=rows=>[...new Map(rows.map(x=>[x.id,x])).values()];
     async function shop(){if(!SLUG)throw Error("رابط المتجر ناقص. أضف ?shop=اسم-المتجر");const id=await send("/rest/v1/rpc/shop_id_by_slug",{method:"POST",body:{p_slug:SLUG}});if(!id)throw Error("المتجر غير موجود");return {id}}
@@ -114,7 +114,7 @@ const DB = (() => {
       async createOrder(items,customer){return send("/rest/v1/rpc/create_order",{method:"POST",body:{p_shop_slug:SLUG,p_items:items,p_customer:customer}}).then(r=>{if(r?.error)throw Object.assign(Error(r.error),{rejected:true});return r}).catch(e=>{if(e.status>=400&&e.status<500)e.rejected=true;throw e}).finally(dropCache)},
       async cancelOrder(no,mobile){let r;try{r=await send("/rest/v1/rpc/cancel_order",{method:"POST",body:{p_shop_slug:SLUG,p_no:no,p_mobile:mobile}})}catch(e){if(e.status===404)throw Error("الإلغاء لسه مش متاح، تواصل مع المتجر");throw e}if(r?.error)throw Error(r.error);dropCache()},
       async reviews(pid){return send("/rest/v1/rpc/product_reviews",{method:"POST",body:{p_shop_slug:SLUG,p_product:pid}})},
-      async addReview(pid,no,mobile,stars,comment){return send("/rest/v1/rpc/add_review",{method:"POST",body:{p_shop_slug:SLUG,p_product:pid,p_no:no,p_mobile:mobile,p_stars:stars,p_comment:comment}})},
+      async addReview(pid,no,mobile,stars,comment){const ok=await send("/rest/v1/rpc/add_review",{method:"POST",body:{p_shop_slug:SLUG,p_product:pid,p_no:no,p_mobile:mobile,p_stars:stars,p_comment:comment}});if(ok===false)throw Error("التقييم متاح بعد ما تستلم طلب فيه المنتج ده");return ok},
       async listReviews(){const sid=await shopId();return owner("/rest/v1/reviews?shop_id=eq."+sid+"&select=id,product_id,name,stars,comment&order=created_at.desc&limit=200")},
       async deleteReview(id){const sid=await shopId();await must(owner("/rest/v1/reviews?shop_id=eq."+sid+"&id=eq."+encodeURIComponent(id),{method:"DELETE",headers:{Prefer:"return=representation"}}))},
       async getPrivate(){const sid=await shopId(),r=await owner("/rest/v1/shop_private?shop_id=eq."+sid+"&select=*");return r[0]||{notify_phone:"",notify_key:"",coupons:""}},

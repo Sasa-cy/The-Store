@@ -56,7 +56,7 @@ const parseZones = text => Object.fromEntries(String(text || "").split("\n").map
 const list = v => Array.isArray(v) ? v.map(x => String(x).trim()).filter(Boolean) : [];
 
 function normalizeSettings(raw) {
-  const s = Object.assign({ eyebrow: "مجموعة الموسم الجديد", helpTitle: "محتاج مساعدة؟", helpText: "ابعت لنا على واتساب ونرد عليك.", benefit: "", proof: "on", holdHours: "6", fbPixel: "", ttPixel: "" }, DEFAULT_SETTINGS, raw);
+  const s = Object.assign({ eyebrow: "مجموعة الموسم الجديد", helpTitle: "محتاج مساعدة؟", helpText: "ابعت لنا على واتساب ونرد عليك.", benefit: "", proof: "on", holdHours: "6", codHold: "", fbPixel: "", ttPixel: "" }, DEFAULT_SETTINGS, raw);
   s.categories = list(s.categories);
   if (!s.categories.length) s.categories = [...DEFAULT_SETTINGS.categories];
   s.subcategories = Object.fromEntries(s.categories.map(c => [c, [...new Set(list(s.subcategories?.[c]))]]).filter(x => x[1].length));

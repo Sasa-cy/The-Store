@@ -498,7 +498,7 @@ function openProduct(id) {
 }
 
 async function share(p) {
-  const url = location.href.split("#")[0] + "#p=" + p.id;
+  const url = p.page || location.href.split("#")[0] + "#p=" + p.id;
   try {
     if (navigator.share) await navigator.share({ title: p.name, url });
     else { await navigator.clipboard.writeText(url); toast("تم نسخ رابط المنتج"); }
@@ -692,6 +692,11 @@ function swapLayer(sel) {
 }
 function goProduct(id) {
   const url = "#p=" + id;
+  const item = data.products.find(x => x.id === id), shop = new URLSearchParams(location.search).get("shop");
+  if (item && shop && !item.page) {
+    const page = new URL(`s/${shop.toLowerCase()}/${id}.html`, location.href).href;
+    fetch(page, { method: "HEAD" }).then(r => { if (r.ok) item.page = page; }).catch(() => {});
+  }
   if (history.state?.layer) history.replaceState({ layer: true }, "", url);
   else history.pushState({ layer: true }, "", url);
   openProduct(id);
