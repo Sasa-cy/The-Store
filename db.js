@@ -123,7 +123,7 @@ const DB = (() => {
       async report(){return owner("/rest/v1/rpc/sales_report",{method:"POST",body:{p_shop_id:await shopId()}})},
       async checkCoupon(code){return send("/rest/v1/rpc/check_coupon",{method:"POST",body:{p_shop_slug:SLUG,p_code:code}})},
       async trackOrder(no,mobile){return send("/rest/v1/rpc/track_order",{method:"POST",body:{p_shop_slug:SLUG,p_no:no,p_mobile:mobile}})},
-      async customerLog(){const sid=await shopId();return owner("/rest/v1/customer_log?shop_id=eq."+sid+"&select=mobile,name,result&order=at.desc&limit=5000")},
+      async customerLog(){const sid=await shopId();return owner("/rest/v1/customer_log?shop_id=eq."+sid+"&select=order_id,mobile,name,result&order=at.desc&limit=5000")},
       async listOrders(){const sid=await shopId(),r=[];for(;;){const page=await owner("/rest/v1/orders?shop_id=eq."+sid+"&select=*&order=created_at.desc,id.desc&limit=1000&offset="+r.length);if(!page.length)break;r.push(...page)}return r.map(x=>({id:x.id,no:x.order_no,createdAt:x.created_at,status:x.status,customer:x.customer,items:x.items,sub:Number(x.sub),fee:x.fee===null?null:Number(x.fee),total:Number(x.total),discount:Number(x.discount||0),coupon:x.coupon||"",stockHeld:x.stock_held,doneAt:x.done_at}))},
       async setOrderStatus(id,status){const sid=await shopId();await must(owner("/rest/v1/orders?shop_id=eq."+sid+"&id=eq."+encodeURIComponent(id),{method:"PATCH",body:{status},headers:{Prefer:"return=representation"}}))},
       async deleteOrder(id){const sid=await shopId();await must(owner("/rest/v1/orders?shop_id=eq."+sid+"&id=eq."+encodeURIComponent(id),{method:"DELETE",headers:{Prefer:"return=representation"}}))}

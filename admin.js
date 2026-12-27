@@ -3,7 +3,7 @@ const PRIVATE = ["notify_phone", "notify_key", "coupons", "tg_token", "tg_chat"]
 let settingsDirty = false, saving = false, secret = null, formDirty = false, busyImages = 0;
 let shownOrders = 50, purge = null, onlyOut = false, orderFilter = "", ordersLoaded = false, wanted = [];
 const SWATCHES = ["#8a5a3b","#141312","#b23a48","#e0576b","#d9480f","#e8890c","#b08900","#2f7d4f","#0f766e","#0e7490","#1d4ed8","#4338ca","#7c3aed","#a21caf","#be185d","#475569"];
-let data, orders = [], images = [], editId = "", editBase = null, pictures = { logo: "", heroImage: "" };
+let data, orders = [], images = [], custLog = null, editId = "", editBase = null, pictures = { logo: "", heroImage: "" };
 const STATUS = { new: "جديد", confirmed: "تم التأكيد", shipped: "في الشحن", done: "تم التسليم" };
 const TEXT_FIELDS = ["name", "phone", "accent", "announcement", "heroTitle", "heroText", "delivery", "zones", "freeOver", "freeQty", "shipTime", "accent2", "facebook", "instagram", "tiktok", "hours", "address", "policy", "vodafoneCash", "cardLink", "transferInfo", "cod", "deposit", "depositWallet", "depositInsta", "depositLink", "theme", "shape", "eyebrow", "helpTitle", "helpText", "benefit", "proof", "holdHours", "fbPixel", "ttPixel"];
 const split = v => [...new Set(v.split(/[,،]/).map(x => x.trim()).filter(Boolean))];
@@ -239,8 +239,11 @@ const NEXT = { new: ["confirmed", "✓ أكد الطلب"], confirmed: ["shipped
 function renderOrders() {
   const day = new Date().toDateString(), todays = orders.filter(o => new Date(o.createdAt).toDateString() === day), today = todays.filter(o => ["confirmed", "shipped", "done"].includes(o.status)), pending = todays.filter(o => o.status === "new").length;
   $("#today").textContent = `طلبات النهارده المؤكدة: ${num(today.length)} طلب · ${money(today.reduce((a, o) => a + o.total, 0))}${pending ? ` (ومستني التأكيد: ${num(pending)})` : ""}`;
-  const times = {};
-  orders.filter(o => o.status !== "cancelled").forEach(o => times[o.customer.mobile] = (times[o.customer.mobile] || 0) + 1);
+  /* الزبون المتكرر = استلم قبل كده. السجل بيفضل حتى بعد مسح الطلبات القديمة */
+  const got = new Map();
+  (custLog || []).filter(x => x.result === "done").forEach(x => got.set(x.order_id, x.mobile));
+  orders.forEach(o => o.status === "done" ? got.set(o.id, o.customer.mobile) : got.delete(o.id));
+  const before = o => [...got].filter(([id, mobile]) => mobile === o.customer.mobile && id !== o.id).length;
   renderPurge();
   const q = normalizeText($("#orderSearch").value);
   const visible = orders.filter(o => (!orderFilter || o.status === orderFilter) && (!q || normalizeText(`${o.no} ${o.customer.name} ${o.customer.mobile}`).includes(q)));
@@ -249,7 +252,7 @@ function renderOrders() {
   $("#orders").innerHTML = visible.slice(0, shownOrders).map(o => `<div class="order" data-id="${esc(o.id)}" data-status="${esc(o.status)}">
     <header><b>#${esc(o.no || "")} ${esc(o.customer.name)} <em>${STATUS[o.status] || (o.status === "cancelled" ? "ملغي" : "")}</em></b><span>${new Date(o.createdAt).toLocaleString("ar-EG-u-nu-latn", { dateStyle: "medium", timeStyle: "short" })}</span></header>
     <p><a class="phone" dir="ltr" href="tel:${esc(o.customer.mobile)}">${esc(o.customer.mobile)}</a></p><p>${esc([o.customer.gov, o.customer.address].filter(Boolean).join(" - "))}</p>
-    ${o.status !== "cancelled" && times[o.customer.mobile] > 1 ? `<p class="paid">⭐ زبون متكرر: ${num(times[o.customer.mobile])} طلبات</p>` : ""}
+    ${o.status !== "cancelled" && before(o) ? `<p class="paid">⭐ زبون متكرر: استلم ${num(before(o))} قبل كده</p>` : ""}
     ${o.customer.notes ? `<p>ملاحظات: ${esc(o.customer.notes)}</p>` : ""}
     <ul>${o.items.map(x => `<li>${esc(x.name)} × ${num(x.qty)} ${[x.size, x.color].filter(Boolean).map(esc).join(" · ")}</li>`).join("")}</ul>
     ${purgeDate(o) ? `<p class="paid">هيتمسح يوم ${shortDate(purgeDate(o))}</p>` : ""}
@@ -313,7 +316,7 @@ async function loadOrders(button) {
   await run(button, async () => {
     /* قبل القراءة: لو ميعاد المسح جه بيتنفذ. null = ملف v51.sql لسه متشغلش */
     purge = await DB.purgeStatus().catch(e => e.status === 404 ? null : {});
-    orders = await DB.listOrders();
+    [orders, custLog] = await Promise.all([DB.listOrders(), DB.customerLog().catch(() => null)]);
     ordersLoaded = true;
     renderOrders(); render();
   });
@@ -332,6 +335,7 @@ async function pollOrders() {
     const known = new Set(orders.map(o => o.id)), next = await DB.listOrders();
     const added = next.filter(o => !known.has(o.id)).length;
     orders = next;
+    custLog = await DB.customerLog().catch(() => custLog);
     renderOrders(); render();
     if (added) toast(`🔔 وصلك ${num(added)} طلب جديد`);
   } catch {}
