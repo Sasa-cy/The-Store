@@ -201,7 +201,7 @@ const card = p => {
       <span class="thumb">${picture(p)}${p.images[1] ? `<img class="alt" src="${esc(thumbOf(p.images[1]))}" alt="" loading="lazy" decoding="async">` : ""}${tag}</span>
       <span class="name">${esc(p.name)}</span><span class="price">${priceHtml(p)}</span>${colors}${low}</button>
     <button class="heart${fav ? " on" : ""}" data-fav="${p.id}" aria-label="المفضلة" aria-pressed="${fav}">${heartIcon}</button>
-    ${p.soldOut ? "" : `<button class="quick" data-quick="${p.id}" aria-label="أضف للحقيبة">＋</button>`}${pick}
+    ${p.soldOut ? "" : `<button class="quick" data-quick="${p.id}" aria-label="أضف للحقيبة">＋</button><button class="buy" data-buy="${p.id}">اشتري</button>`}${pick}
   </article>`;
 };
 
@@ -337,6 +337,17 @@ function productClick(e) {
     if (!p) return;
     if (p.sizes.length > 1 || p.colors.length > 1) return goProduct(p.id);
     return addToCart(p, { size: p.sizes[0] || "", color: p.colors[0] || "", qty: 1 });
+  }
+  if (b.dataset.buy) {
+    const p = findProduct(b.dataset.buy);
+    if (!p) return;
+    if (p.sizes.length > 1 || p.colors.length > 1) return goProduct(p.id);
+    const choice = { size: p.sizes[0] || "", color: p.colors[0] || "", qty: 1 };
+    if (!stockOf(p, choice.size, choice.color)) return toast("المقاس أو اللون ده خلص");
+    buyNow = { id: p.id, ...choice };
+    setStep("info");
+    renderCart();
+    return swapLayer("#drawer");
   }
   if (b.dataset.id) goProduct(b.dataset.id);
 }

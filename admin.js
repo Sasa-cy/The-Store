@@ -165,7 +165,7 @@ async function loadReport() {
     const shown = Object.values(people).filter(c => c.done > 1 || c.refused).sort((a, b) => b.refused - a.refused || b.done - a.done);
     $("#report").innerHTML = `<div class="stats report">${r.periods.map(p => `<div><b>${money(p.total)}</b><span>${p.name} · ${num(p.count)} طلب</span></div>`).join("")}</div>
       <p class="hint">المبيعات للطلبات اللي اتسلّمت بس، من غير مصاريف التوصيل.</p><div class="note"><h3>الأكتر مبيعًا</h3>${r.top.map(t => `<p>${esc(t.name)} × ${num(t.qty)}</p>`).join("") || "<p>لسه مفيش مبيعات مؤكدة.</p>"}</div>
-      <div class="note"><h3>الزباين</h3>${shown.map(c => `<p>${esc(c.name)} · <a dir="ltr" href="tel:${esc(c.mobile)}">${esc(c.mobile)}</a> · استلم ${num(c.done)}${c.refused ? ` · <b>رفض ${num(c.refused)}</b>` : ""}</p>`).join("") || "<p>لسه مفيش زبون اشترى أكتر من مرة أو رفض الاستلام.</p>"}${log ? "" : '<p class="hint">علشان السجل يفضل محفوظ حتى بعد مسح الطلبات، شغّل ملف customers.sql في Supabase.</p>'}</div>`;
+      <div class="note"><h3>الزباين</h3>${shown.map(c => `<p>${esc(c.name)} · <a dir="ltr" href="tel:${esc(c.mobile)}">${esc(c.mobile)}</a> · استلم ${num(c.done)}${c.refused ? ` · <b>رفض ${num(c.refused)}</b>` : ""}</p>`).join("") || "<p>لسه مفيش زبون اشترى أكتر من مرة أو رفض الاستلام.</p>"}</div>`;
   });
 }
 
@@ -204,7 +204,7 @@ async function apply(button, task, message) {
   $("#app").classList.add("busy");
   const ok = await run(button, task);
   if (ok) {
-    try { data = await DB.load(true); render(); toast(message); }
+    try { data = await DB.load(true); render(); if (message) toast(message); }
     catch { toast("اتحفظ، حدّث الصفحة علشان تشوف آخر البيانات"); }
   }
   saving = false;
@@ -427,11 +427,11 @@ async function logoColors() {
   const hex = v => "#" + v.map(n => Math.round(n).toString(16).padStart(2, "0")).join("");
   const first = colors[0], other = colors.find(v => v.reduce((t, n, i) => t + Math.abs(n - first[i]), 0) > 120);
   setColors(hex(first.map(n => n * .75)), hex(other || first));
-  toast("اخترنا الألوان من اللوجو. دوس «حفظ التغييرات»");
+ 
 }
 /* الإعدادات: قايمة منظمة، وكل قسم بيفتح لوحده */
 const GROUPS = [["متجرك", [["store", "🏪", "الاسم واللوجو والألوان"], ["home", "🖼️", "العنوان وصورة الغلاف"], ["ads", "📣", "شريط الإعلان"], ["contact", "📍", "السوشيال والمواعيد والعنوان"]]],
-  ["البيع", [["pay", "💳", "فودافون كاش وفيزا وتحويل"], ["deposit", "🔒", "نسبة العربون"], ["delivery", "🚚", "الأسعار والتوصيل المجاني"], ["coupons", "🏷️", "خصومات للزبائن"]]],
+  ["البيع", [["pay", "💳", "فودافون كاش وفيزا وتحويل وعربون"], ["delivery", "🚚", "الأسعار والتوصيل المجاني"], ["coupons", "🏷️", "خصومات للزبائن"]]],
   ["الحساب", [["notify", "🔔", "واتساب وتليجرام"], ["backup", "💾", "احفظ نسخة من بياناتك"], ["security", "🔑", "كلمة السر"]]]];
 function openSet(id) {
   $("#setMenu").classList.toggle("hidden", !!id);
@@ -451,7 +451,7 @@ function buildSettingsMenu() {
 function renderGuide() {
   const s = data.settings;
   const steps = [["ارفع اللوجو", !!s.logo, "store"], ["ضيف أول منتج", data.products.length > 0, ""], ["حدد سعر التوصيل", s.delivery !== "" || !!s.zones, "delivery"],
-    ["ضيف طريقة دفع", !!(s.vodafoneCash || s.cardLink || s.transferInfo || s.cod), "pay"]];
+    ["ضيف طريقة دفع", !!(s.vodafoneCash || s.cardLink || s.transferInfo || s.cod || (s.deposit && (s.depositWallet || s.depositInsta || s.depositLink))), "pay"]];
   const done = steps.filter(x => x[1]).length;
   if (!$("#guide")) $("#productForm").insertAdjacentHTML("beforebegin", '<div id="guide"></div>');
   $("#guide").classList.toggle("hidden", done === steps.length);
@@ -540,10 +540,9 @@ async function start() {
   $("#logout").onclick = $("#welcomeLogout").onclick = logout;
   addEventListener("beforeunload", e => { if (settingsDirty || formDirty) e.preventDefault(); });
   $("#saveAll").onclick = async e => {
-    if (await apply(e.target, saveSettingsForm, "تم الحفظ")) { fillSettings(); updateBar(); }
+    if (await apply(e.target, saveSettingsForm)) { fillSettings(); updateBar(); }
   };
   $("#discard").onclick = () => {
-    if (!confirm("تلغي تغييرات الإعدادات؟")) return;
     settingsDirty = false;
     $("#settingsForm").elements.password.value = "";
     fillSettings(); render();
@@ -563,7 +562,7 @@ async function start() {
     if (!chat) throw new Error("افتح البوت بتاعك ودوس Start وبعدها جرّب تاني");
     f.tg_chat.value = chat.id;
     touchSettings();
-    toast("تمام، دوس «حفظ التغييرات» وبعدها ابعت رسالة تجربة");
+   
   });
   $("#reviewList").onclick = e => {
     const b = e.target.closest("button");
@@ -680,7 +679,7 @@ async function start() {
     if (!p.name) return toast("اكتب اسم المنتج");
     if (p.oldPrice && p.oldPrice <= p.price) return toast("السعر قبل الخصم لازم يكون أكبر من السعر");
     editId = p.id; /* لو النت قطع وجرّب تاني مايتعملش منتج مكرر */
-    if (await apply(e.submitter, () => DB.saveProduct({ ...p }), "تم الحفظ")) {
+    if (await apply(e.submitter, () => DB.saveProduct({ ...p }))) {
       formDirty = false;
       $("#productForm").classList.add("hidden");
     }
@@ -700,10 +699,10 @@ async function start() {
       return;
     }
     /* base: علشان الكمية اللي اتباعت من ساعة فتح اللوحة ما ترجعش تاني */
-    if (b.dataset.act === "hide") return apply(b, () => DB.saveProduct({ ...p, hidden: !p.hidden, base: { stock: p.stock, soldOut: p.soldOut, variants: { ...p.variants } } }), p.hidden ? "المنتج ظهر للزبائن" : "المنتج اتخفى");
+    if (b.dataset.act === "hide") return apply(b, () => DB.saveProduct({ ...p, hidden: !p.hidden, base: { stock: p.stock, soldOut: p.soldOut, variants: { ...p.variants } } }));
     if (b.dataset.act === "link") return copyText(shopUrl() + "#p=" + p.id, "تم نسخ رابط المنتج");
     if (!confirm(`حذف «${p.name}» نهائيًا؟`)) return;
-    apply(b, () => DB.deleteProduct(p), "تم الحذف");
+    apply(b, () => DB.deleteProduct(p));
   };
 
   $("#refreshOrders").onclick = e => loadOrders(e.target);
@@ -724,7 +723,7 @@ async function start() {
   $("#orders").onchange = e => {
     const id = e.target.closest(".order").dataset.id;
     const select = e.target;
-    run(select, async () => { await DB.setOrderStatus(id, select.value); data = await DB.load(true); await loadOrders(); toast("تم تحديث الحالة");
+    run(select, async () => { await DB.setOrderStatus(id, select.value); data = await DB.load(true); await loadOrders();
     })
       .then(ok => { if (!ok) renderOrders(); });
   };
@@ -744,7 +743,7 @@ async function start() {
     const back = order?.stockHeld && ["new", "confirmed"].includes(order.status);
     const note = [order?.status === "done" ? "مبيعاته هتفضل في التقارير." : "", back ? "الكمية هترجع للمخزون." : order?.status === "shipped" ? "الكمية مش هترجع للمخزون لوحدها." : ""].filter(Boolean).join(" ");
     if (!confirm(`تمسح الطلب رقم ${order?.no || ""}؟ ${note}`)) return;
-    run(b, async () => { await DB.deleteOrder(id); if (back) data = await DB.load(true); await loadOrders(); toast("تم حذف الطلب"); });
+    run(b, async () => { await DB.deleteOrder(id); if (back) data = await DB.load(true); await loadOrders(); });
   };
 
   $$("[data-image]").forEach(input => input.onchange = async () => {
