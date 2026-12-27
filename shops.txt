@@ -1,2 +1,2 @@
 mego-store
-samiros# اكتب اسم كل متجر في سطر (زي اللي بعد ?shop= في الرابط)
+samiros
