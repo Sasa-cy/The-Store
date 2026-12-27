@@ -9,7 +9,7 @@ const DEFAULT_SETTINGS = {
   heroTitle: "البساطة هي عنوان الأناقة.",
   heroText: "قطع مختارة بعناية، بتفاصيل هادئة وجودة تليق بيومك.",
   heroImage: "", zones: "", delivery: "", freeOver: "", freeQty: "", accent2: "",
-  categories: ["رجالي", "حريمي", "أطفال", "أحذية", "إكسسوارات"], subs: {},
+  categories: ["رجالي", "حريمي", "أطفال", "أحذية", "إكسسوارات"],
   vodafoneCash: "", cardLink: "", transferInfo: "", cod: "", deposit: "", depositWallet: "", depositInsta: "", depositLink: "", theme: "classic", shape: "normal",
   facebook: "", instagram: "", tiktok: "", address: "", hours: "", shipTime: "", policy: ""
 };
@@ -59,10 +59,8 @@ function normalizeSettings(raw) {
   const s = Object.assign({ eyebrow: "مجموعة الموسم الجديد", helpTitle: "محتاج مساعدة؟", helpText: "ابعت لنا على واتساب ونرد عليك.", benefit: "", proof: "on", holdHours: "6", fbPixel: "", ttPixel: "" }, DEFAULT_SETTINGS, raw);
   s.categories = list(s.categories);
   if (!s.categories.length) s.categories = [...DEFAULT_SETTINGS.categories];
+  s.subcategories = Object.fromEntries(s.categories.map(c => [c, [...new Set(list(s.subcategories?.[c]))]]).filter(x => x[1].length));
   if (!/^#[0-9a-f]{6}$/i.test(s.accent)) s.accent = DEFAULT_SETTINGS.accent;
-  /* الأقسام الفرعية: {"بناطيل": ["جينز","قماش"]} للأقسام الموجودة بس */
-  const rawSubs = s.subs && typeof s.subs === "object" ? s.subs : {};
-  s.subs = Object.fromEntries(s.categories.map(c => [c, [...new Set(list(Object.hasOwn(rawSubs, c) ? rawSubs[c] : []))]]).filter(x => x[1].length));
   if (s.benefit === "اختيارات متنوعة") s.benefit = "";
   s.logo = safeImage(s.logo); s.heroImage = safeImage(s.heroImage);
   return s;
@@ -75,12 +73,10 @@ const variantKeys = (sizes, colors) => (sizes.length ? sizes : [""]).flatMap(s =
 const hasVariants = p => !!p.variants && Object.keys(p.variants).length > 0;
 const cleanVariants = v => Object.fromEntries(Object.entries(v && typeof v === "object" ? v : {}).map(([k, n]) => [k, Math.max(0, Math.floor(Number(n)) || 0)]));
 
-const subsOf = (s, category) => Object.hasOwn(s.subs, category) ? s.subs[category] : [];
-
 function normalizeProduct(p) {
   return {
     id: String(p.id).replace(/[^\w-]/g, ""), name: String(p.name || ""), price: Number(p.price) || 0, oldPrice: Number(p.oldPrice) || 0,
-    category: String(p.category || ""), subcategory: String(p.subcategory || "").trim(), sizes: list(p.sizes), colors: list(p.colors), variants: cleanVariants(p.variants), description: String(p.description || ""), sizeChart: String(p.sizeChart || ""),
+    category: String(p.category || ""), subcategory: String(p.subcategory || ""), sizes: list(p.sizes), colors: list(p.colors), variants: cleanVariants(p.variants), description: String(p.description || ""), sizeChart: String(p.sizeChart || ""),
     images: list(p.images).filter(safeImage), stock: p.stock === "" || p.stock == null ? "" : Math.max(0, Math.floor(Number(p.stock)) || 0), soldOut: !!p.soldOut || String(p.stock) === "0", isNew: !!p.isNew, hidden: !!p.hidden
   };
 }
