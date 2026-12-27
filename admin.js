@@ -12,17 +12,58 @@ const MOVES = { new: ["confirmed", "shipped", "done", "cancelled"], confirmed: [
 const TEXT_FIELDS = ["name", "phone", "accent", "announcement", "heroTitle", "heroText", "delivery", "zones", "freeOver", "freeQty", "shipTime", "accent2", "facebook", "instagram", "tiktok", "hours", "address", "policy", "vodafoneCash", "cardLink", "transferInfo", "cod", "deposit", "depositWallet", "depositInsta", "depositLink", "theme", "shape", "eyebrow", "helpTitle", "helpText", "benefit", "proof", "holdHours", "fbPixel", "ttPixel"];
 const split = v => [...new Set(v.split(/[,،]/).map(x => x.trim()).filter(Boolean))];
 const subsOf = c => data.settings.subcategories?.[c] || [];
-/* خانة أقسام فرعية لكل قسم رئيسي، واللي مكتوب مايضيعش لو الأقسام اتغيرت */
+/* كارت لكل قسم رئيسي: فرعياته شرايح، والقيمة متخزنة في خانة مخفية. اللي مكتوب مايضيعش لو الأقسام اتغيرت */
 function subFields(saved) {
   const box = $("#subCats"), cats = split($("#settingsForm").elements.categories.value).filter(c => c !== "الكل");
-  const old = [...box.querySelectorAll("input")].map(i => [i.dataset.sub, i.value]), typed = new Map(old);
-  box.innerHTML = cats.map((c, n) => {
+  const old = [...box.querySelectorAll("input[data-sub]")].map(i => [i.dataset.sub, i.value]), typed = new Map(old);
+  box.innerHTML = (cats.length ? '<div class="sub-head"><b>الأقسام الفرعية</b><small>اكتب الاسم ودوس إضافة. دوس على أي اسم علشان تعدّله.</small></div>' : "") + cats.map((c, n) => {
     /* قسم اتغير اسمه في مكانه: فرعياته تروح معاه */
     const renamed = old.length === cats.length && !cats.includes(old[n][0]) ? old[n][1] : "";
     const v = saved ? (saved[c] || []).join("، ") : typed.get(c) ?? renamed;
-    return `<label>أقسام فرعية لـ «${esc(c)}»<input data-sub="${esc(c)}" value="${esc(v)}" placeholder="مثال: جينز، قطن" autocomplete="off"></label>`;
+    return `<div class="sub-card"><div class="sub-title"><b>${esc(c)}</b><small></small></div><input type="hidden" data-sub="${esc(c)}" value="${esc(v)}"><div class="sub-chips"></div><div class="sub-new"><input class="sub-add" aria-label="قسم فرعي جديد في ${esc(c)}" placeholder="قسم فرعي جديد" maxlength="30" autocomplete="off" enterkeyhint="done"><button type="button" class="sub-plus">إضافة</button></div></div>`;
   }).join("");
+  box.querySelectorAll(".sub-card").forEach(subChips);
 }
+function subChips(card) {
+  const list = split(card.querySelector("[data-sub]").value);
+  card.querySelector(".sub-title small").textContent = list.length || "";
+  card.querySelector(".sub-chips").innerHTML = list.map((x, i) => `<span><button type="button" data-edit="${i}">${esc(x)}</button><button type="button" data-del="${i}" aria-label="حذف ${esc(x)}">×</button></span>`).join("");
+}
+function subSave(card, list) {
+  const store = card.querySelector("[data-sub]");
+  store.value = [...new Set(list)].join("، ");
+  subChips(card);
+  store.dispatchEvent(new Event("input", { bubbles: true }));
+}
+/* يضيف المكتوب، أو يحطه مكان الاسم اللي بيتعدّل (علشان منتجاته تتنقل معاه) */
+function subCommit(card) {
+  const add = card.querySelector(".sub-add"), names = split(add.value), at = add.dataset.at;
+  if (!names.length) return;
+  const list = split(card.querySelector("[data-sub]").value);
+  list.splice(at === undefined ? list.length : Number(at), at === undefined ? 0 : 1, ...names);
+  add.value = ""; delete add.dataset.at;
+  card.querySelector(".sub-plus").textContent = "إضافة";
+  subSave(card, list);
+}
+$("#subCats").addEventListener("keydown", e => {
+  if (e.key === "Enter" && e.target.matches(".sub-add")) { e.preventDefault(); subCommit(e.target.closest(".sub-card")); }
+});
+$("#subCats").addEventListener("focusout", e => { if (e.target.matches(".sub-add")) subCommit(e.target.closest(".sub-card")); });
+$("#subCats").addEventListener("click", e => {
+  const b = e.target.closest("button"), card = b?.closest(".sub-card");
+  if (!card) return;
+  if (b.matches(".sub-plus")) return subCommit(card);
+  const list = split(card.querySelector("[data-sub]").value), add = card.querySelector(".sub-add");
+  if (b.dataset.del !== undefined) {
+    list.splice(Number(b.dataset.del), 1);
+    add.value = ""; delete add.dataset.at;
+    card.querySelector(".sub-plus").textContent = "إضافة";
+    return subSave(card, list);
+  }
+  add.dataset.at = b.dataset.edit; add.value = list[b.dataset.edit];
+  card.querySelector(".sub-plus").textContent = "تعديل";
+  add.focus();
+});
 function subOptions(value = "") {
   const f = $("#productForm").elements, subs = subsOf(f.category.value);
   f.subcategory.innerHTML = '<option value="">بدون</option>' + subs.map(c => `<option>${esc(c)}</option>`).join("");
@@ -132,7 +173,7 @@ function readSettings() {
   if (f.accent2.dataset.unset) next.accent2 = "";
   next.categories = split(f.categories.value).filter(c => c !== "الكل");
   subFields();
-  next.subcategories = Object.fromEntries([...$("#subCats").querySelectorAll("input")].map(i => [i.dataset.sub, split(i.value).filter(c => c !== "الكل")]).filter(x => x[1].length));
+  next.subcategories = Object.fromEntries([...$("#subCats").querySelectorAll("input[data-sub]")].map(i => [i.dataset.sub, split(i.value).filter(c => c !== "الكل")]).filter(x => x[1].length));
   const bad = next.zones.split("\n").map(l => l.trim()).filter(Boolean).find(l => { const [g, v] = l.split("=").map(x => x.trim()); return !GOVS.includes(g) || !/^\d+$/.test(latinDigits(v)); });
   if (bad) throw new Error(`راجع السطر: ${bad}`);
   next.zones = latinDigits(next.zones);
