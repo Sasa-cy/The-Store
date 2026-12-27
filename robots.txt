@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://Sasa-cy.github.io/The-Store/sitemap.xml
