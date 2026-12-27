@@ -276,27 +276,15 @@ function renderOrders() {
   if (visible.length > shownOrders) $("#orders").insertAdjacentHTML("beforeend", `<button type="button" class="button full" data-more>عرض المزيد (${num(visible.length - shownOrders)} طلب)</button>`);
 }
 
-/* كل طلب مُسلّم بيفضل 15 يوم من تسليمه وبعدها بيتمسح، والتذكير بيظهر قبلها بـ 3 أيام */
+/* المسح التلقائي متوقف: الطلبات بتفضل محفوظة لحد ما صاحب المتجر يمسحها */
 const DAY = 864e5;
 const shortDate = v => new Date(v).toLocaleDateString("ar-EG-u-nu-latn", { day: "numeric", month: "long" });
-function purgeDate(o) {
-  return purge && o.status === "done" && o.doneAt ? new Date(o.doneAt).getTime() + 15 * DAY : 0;
-}
+function purgeDate() { return 0; }
 function renderPurge() {
-  let note, alert = "";
-  if (!purge) {
-    note = purge === null ? "<b>المسح التلقائي لسه مش متفعل.</b><span>شغّل ملف v51.sql في Supabase مرة واحدة.</span>"
-      : "<span>تعذر تحميل بيانات المسح، دوس «تحديث».</span>";
-  } else {
-    note = `<b>كل طلب «تم التسليم» بيفضل 15 يوم من تسليمه، ولو ممسحتوش بيتمسح تلقائي.</b>
-      <small>مبيعاته بتفضل في التقارير.${purge.last_at ? ` آخر مسح: ${shortDate(purge.last_at)} (${num(purge.last_count)} طلب).` : ""}</small>`;
-    const soon = orders.filter(o => purgeDate(o) && purgeDate(o) - Date.now() <= 3 * DAY);
-    if (soon.length) alert = `<b>⏰ تذكير: ${num(soon.length)} طلب مُسلّم هيتمسحوا ابتداءً من ${shortDate(Math.min(...soon.map(purgeDate)))}.</b><span>لو محتاج بياناتهم نزّلها دلوقتي.</span><button type="button" class="button" data-export>تنزيل Excel</button>`;
-  }
-  $("#purgeNote").innerHTML = note;
+  $("#purgeNote").innerHTML = "<b>المسح التلقائي متوقف.</b><span>الطلبات بتفضل محفوظة لحد ما تمسحها بإيدك.</span>";
   $("#purgeNote").classList.toggle("hidden", orderFilter !== "done");
-  $("#purgeAlert").innerHTML = alert;
-  $("#purgeAlert").classList.toggle("hidden", !alert);
+  $("#purgeAlert").innerHTML = "";
+  $("#purgeAlert").classList.add("hidden");
 }
 
 function printInvoice(o) {
