@@ -65,6 +65,25 @@ function normalizeSettings(raw) {
   s.logo = safeImage(s.logo); s.heroImage = safeImage(s.heroImage);
   return s;
 }
+/* الأقسام اللي اتغير اسمها بين الإعدادات القديمة والجديدة */
+function renamedPairs(before, after) {
+  const gone = before.filter(x => !after.includes(x)), came = after.filter(x => !before.includes(x));
+  if (gone.length === 1 && came.length === 1) return [[gone[0], came[0]]];
+  if (before.length !== after.length) return [];
+  return before.map((x, i) => [x, after[i]]).filter(([a, b]) => gone.includes(a) && came.includes(b));
+}
+/* نقلات المنتجات المطلوبة، ومعاها عدد المنتجات اللي هتتأثر (اللي صفر منتجات بيتشال) */
+function sectionMoves(before, after, products) {
+  const cats = renamedPairs(before.categories, after.categories);
+  const oldName = c => cats.find(x => x[1] === c)?.[0] || c;
+  const moves = cats.map(([cat, to]) => ({ cat, to, count: products.filter(p => p.category === cat).length }));
+  for (const c of after.categories) {
+    const was = oldName(c);
+    for (const [s, to] of renamedPairs(before.subcategories?.[was] || [], after.subcategories?.[c] || []))
+      moves.push({ cat: c, sub: s, to, count: products.filter(p => p.category === was && p.subcategory === s).length });
+  }
+  return moves.filter(m => m.count);
+}
 /* الصور الجديدة ليها نسخة مصغرة: _ht. للكبيرة و _th. للصغيرة */
 const thumbOf = url => String(url).replace("_ht.", "_th.");
 /* كمية لكل مقاس ولون: {"M|أسود": 3} */

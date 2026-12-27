@@ -1,6 +1,8 @@
 "use strict";
 const PRIVATE = ["notify_phone", "notify_key", "coupons", "tg_token", "tg_chat"];
 let settingsDirty = false, saving = false, secret = null, formDirty = false, busyImages = 0;
+const CLOSED_PAGE = 300;
+let closedLimit = CLOSED_PAGE, closedTotal = { done: 0, cancelled: 0 }, loadedAll = false;
 let shownOrders = 50, purge = null, onlyOut = false, orderFilter = "", ordersLoaded = false, wanted = [];
 const SWATCHES = ["#8a5a3b","#141312","#b23a48","#e0576b","#d9480f","#e8890c","#b08900","#2f7d4f","#0f766e","#0e7490","#1d4ed8","#4338ca","#7c3aed","#a21caf","#be185d","#475569"];
 let data, orders = [], images = [], custLog = null, blocked = null, editId = "", editBase = null, pictures = { logo: "", heroImage: "" };
@@ -216,6 +218,11 @@ async function saveSettingsForm() {
     catch (e) { throw /tg_(token|chat)/.test(e.message) ? new Error("شغّل ملف telegram.sql في Supabase الأول") : e; }
     secret = hidden;
   }
+  /* تغيير اسم قسم: ننقل منتجاته قبل حفظ الإعدادات، فلو النقل فشل مفيش حاجة تتغير */
+  const moves = sectionMoves(data.settings, next, data.products);
+  const lines = moves.map(m => `• ${num(m.count)} منتج من «${m.sub ?? m.cat}» إلى «${m.to}»`).join("\n");
+  if (moves.length && confirm(`غيّرت اسم قسم. تنقل المنتجات للاسم الجديد؟\n${lines}\n\n«إلغاء» = تحفظ من غير نقل`))
+    await DB.renameSections(moves.map(({ count, ...m }) => m));
   await DB.saveSettings(next);
   if (f.password.value) { await DB.changePassword(f.password.value); f.password.value = ""; }
   settingsDirty = false;
@@ -243,12 +250,15 @@ async function copyText(text, done) {
   try { await navigator.clipboard.writeText(text); toast(done); } catch { prompt("انسخ:", text); }
 }
 /* ملف للإكسل. العلامة ' بتمنع أي نص من الزبون إنه يتنفذ كمعادلة */
-function exportOrders() {
-  if (!orders.length) return toast("مفيش طلبات");
+async function exportOrders() {
+  /* الملف لازم يبقى فيه كل الطلبات، مش المعروض بس */
+  let all = orders;
+  if (!loadedAll) try { all = await DB.listOrders(); } catch (e) { return toast(e.message); }
+  if (!all.length) return toast("مفيش طلبات");
   const cell = v => `"${String(v ?? "").replace(/^(\s*[=+\-@])/, "'$1").replace(/"/g, '""')}"`;
   const phone = v => /^\d+$/.test(v || "") ? { raw: `"=""${v}"""` } : v;
   const rows = [["رقم الطلب", "التاريخ", "الاسم", "الموبايل", "المحافظة", "العنوان", "المنتجات", "الإجمالي", "الحالة"],
-    ...orders.map(o => [o.no, new Date(o.createdAt).toLocaleDateString("en-GB"), o.customer.name, phone(o.customer.mobile), o.customer.gov, o.customer.address,
+    ...all.map(o => [o.no, new Date(o.createdAt).toLocaleDateString("en-GB"), o.customer.name, phone(o.customer.mobile), o.customer.gov, o.customer.address,
       o.items.map(x => `${x.name} ${[x.size, x.color].filter(Boolean).join("/")} × ${x.qty}`).join(" | "), o.total, STATUS[o.status] || o.status])];
   const url = URL.createObjectURL(new Blob(["\ufeff" + rows.map(r => r.map(v => v?.raw || cell(v)).join(",")).join("\r\n")], { type: "text/csv" }));
   Object.assign(document.createElement("a"), { href: url, download: `orders-${new Date().toISOString().slice(0, 10)}.csv` }).click();
@@ -273,8 +283,11 @@ function renderOrders() {
   renderPurge();
   const q = normalizeText($("#orderSearch").value);
   const visible = orders.filter(o => (!orderFilter || o.status === orderFilter) && (!q || normalizeText(`${o.no} ${o.customer.name} ${o.customer.mobile}`).includes(q)));
+  /* المنتهية ممكن ماتكونش كلها متحملة، فعددها بييجي من القاعدة */
+  const countOf = k => Math.max(orders.filter(o => o.status === k).length, closedTotal[k] || 0);
+  const totalAll = Object.keys(STATUS).reduce((a, k) => a + countOf(k), 0), older = totalAll - orders.length;
   $("#orderFilters").innerHTML = [["", "الكل"], ...Object.entries(STATUS)].map(([k, v]) =>
-    `<button class="filter${k === orderFilter ? " active" : ""}" data-status="${k}">${v} (${num(k ? orders.filter(o => o.status === k).length : orders.length)})</button>`).join("");
+    `<button class="filter${k === orderFilter ? " active" : ""}" data-status="${k}">${v} (${num(k ? countOf(k) : totalAll)})</button>`).join("");
   $("#orders").innerHTML = visible.slice(0, shownOrders).map(o => `<div class="order" data-id="${esc(o.id)}" data-status="${esc(o.status)}">
     <header><b>#${esc(o.no || "")} ${esc(o.customer.name)} <em>${STATUS[o.status] || ""}</em></b><span>${new Date(o.createdAt).toLocaleString("ar-EG-u-nu-latn", { dateStyle: "medium", timeStyle: "short" })}</span></header>
     <p><a class="phone" dir="ltr" href="tel:${esc(o.customer.mobile)}">${esc(o.customer.mobile)}</a></p><p>${esc([o.customer.gov, o.customer.address].filter(Boolean).join(" - "))}</p>
@@ -299,9 +312,10 @@ function renderOrders() {
       ${blocked ? `<button class="button" data-act="block">${blocked.includes(o.customer.mobile) ? "فك الحظر" : "حظر الرقم"}</button>` : ""}
       <button class="button" data-act="print">طباعة الفاتورة</button>
       <button class="button danger" data-act="delete">حذف</button>
-    </div></div>`).join("") || `<p class="empty">${orders.length ? "مفيش طلبات مطابقة." : "لسه مفيش طلبات."}</p>`;
+    </div></div>`).join("") || `<p class="empty">${q && !loadedAll ? "بندوّر في الطلبات القديمة..." : totalAll ? "مفيش طلبات مطابقة." : "لسه مفيش طلبات."}</p>`;
   if (blocked?.length) $("#orders").insertAdjacentHTML("beforeend", `<details><summary>الأرقام المحظورة (${num(blocked.length)})</summary>${blocked.map(m => `<button class="button" data-unblock="${esc(m)}">فك حظر ${esc(m)}</button>`).join(" ")}</details>`);
   if (visible.length > shownOrders) $("#orders").insertAdjacentHTML("beforeend", `<button type="button" class="button full" data-more>عرض المزيد (${num(visible.length - shownOrders)} طلب)</button>`);
+  else if (!q && !loadedAll && older > 0 && ["", "done", "cancelled"].includes(orderFilter)) $("#orders").insertAdjacentHTML("beforeend", `<button type="button" class="button full" data-older>تحميل طلبات أقدم (${num(older)} طلب)</button>`);
 }
 
 /* منع فتح اللوحة جوه صفحة تانية */
@@ -334,11 +348,22 @@ function printInvoice(o) {
   window.print();
 }
 
+/* البحث بيحتاج كل الطلبات، غير كده بنحمّل المفتوحة وأحدث المنتهية بس */
+let orderRequest = 0;
+async function fetchOrders() {
+  const request = ++orderRequest, limit = $("#orderSearch").value.trim() ? Infinity : closedLimit;
+  const [list, counts] = await Promise.all([DB.listOrders(limit), DB.closedCounts()]);
+  if (request !== orderRequest) return false; /* رد قديم وصل متأخر */
+  orders = list; closedTotal = counts;
+  loadedAll = orders.filter(o => ["done", "cancelled"].includes(o.status)).length >= counts.done + counts.cancelled;
+  return true;
+}
+
 async function loadOrders(button) {
   await run(button, async () => {
     /* قبل القراءة: لو ميعاد المسح جه بيتنفذ. null = ملف v51.sql لسه متشغلش */
     purge = await DB.purgeStatus().catch(e => e.status === 404 ? null : {});
-    [orders, custLog] = await Promise.all([DB.listOrders(), DB.customerLog().catch(() => null)]);
+    [, custLog] = await Promise.all([fetchOrders(), DB.customerLog().catch(() => null)]);
     /* null = ملف v54-antifake.sql لسه متشغلش */
     blocked = await DB.listBlocked().then(r => r && r.map(x => x.mobile)).catch(() => null);
     ordersLoaded = true;
@@ -358,10 +383,10 @@ async function pollOrders() {
       const waiting = orders.filter(o => o.status === "new").length;
       if ((!last || orders.some(o => o.id === last.id)) && (!waiting || await DB.countNew() === waiting)) return;
     }
-    const known = new Set(orders.map(o => o.id)), next = await DB.listOrders();
-    const added = next.filter(o => !known.has(o.id)).length;
-    const gone = next.filter(o => o.customer.cancelledBy === "customer" && orders.some(x => x.id === o.id && x.status === "new")).length;
-    orders = next;
+    const before = orders, known = new Set(before.map(o => o.id));
+    if (!await fetchOrders()) return;
+    const added = orders.filter(o => o.status === "new" && !known.has(o.id)).length;
+    const gone = orders.filter(o => o.customer.cancelledBy === "customer" && before.some(x => x.id === o.id && x.status === "new")).length;
     if (gone) data = await DB.load(true).catch(() => data); /* الكمية رجعت للمخزون */
     custLog = await DB.customerLog().catch(() => custLog);
     renderOrders(); render();
@@ -675,7 +700,7 @@ async function start() {
     else if (["sizes", "colors", "perVariant"].includes(t.name)) renderVariants();
   };
   $("#adminSearch").oninput = render;
-  $("#exportOrders").onclick = exportOrders;
+  $("#exportOrders").onclick = () => exportOrders();
   $("#app").addEventListener("click", e => { if (e.target.closest("[data-export]")) exportOrders(); });
   $("#stats").onclick = e => {
     const i = [...$("#stats").children].indexOf(e.target.closest("#stats > div"));
@@ -761,7 +786,12 @@ async function start() {
   };
 
   $("#refreshOrders").onclick = e => loadOrders(e.target);
-  $("#orderSearch").oninput = () => { shownOrders = 50; renderOrders(); };
+  let searchTimer;
+  $("#orderSearch").oninput = () => {
+    shownOrders = 50; renderOrders();
+    clearTimeout(searchTimer);
+    if ($("#orderSearch").value.trim() && !loadedAll) searchTimer = setTimeout(() => loadOrders(), 400);
+  };
   $("#orderFilters").onclick = e => {
     const b = e.target.closest("button");
     if (b) { orderFilter = b.dataset.status; shownOrders = 50; renderOrders(); }
@@ -787,6 +817,7 @@ async function start() {
     const b = e.target.closest("button");
     if (!b) return;
     if ("more" in b.dataset) { shownOrders += 50; return renderOrders(); }
+    if ("older" in b.dataset) { closedLimit += CLOSED_PAGE; shownOrders += CLOSED_PAGE; return loadOrders(b); }
     if (b.dataset.act === "block" || b.dataset.unblock) {
       const mobile = b.dataset.unblock || orders.find(o => o.id === b.closest(".order").dataset.id).customer.mobile;
       const on = !blocked.includes(mobile);

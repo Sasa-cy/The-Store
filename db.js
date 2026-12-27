@@ -7,6 +7,7 @@ const DB = (() => {
   const params=new URLSearchParams(location.search);
   const SLUG=(params.get("shop")||"").toLowerCase();
   const newId=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+  const CLOSED=["done","cancelled"];
   const SAMPLES=[
     {id:"s1",name:"قميص كلاسيكي",price:520,oldPrice:650,category:"رجالي",sizes:["M","L","XL"],colors:["أبيض","أسود"],description:"قميص بتصميم بسيط يناسب إطلالتك اليومية."},
     {id:"s2",name:"فستان يومي",price:780,category:"حريمي",sizes:["S","M","L"],colors:["بيج","أسود"],description:"تصميم أنيق ومريح للمناسبات اليومية.",isNew:true}
@@ -27,25 +28,27 @@ const DB = (() => {
       async login(_,p){if(await hash(p)!==state.pass)throw Error("كلمة السر غير صحيحة");sessionStorage.setItem("shop_session",state.pass)},
       async logout(){sessionStorage.removeItem("shop_session")},async changePassword(p){await this.register(p)},
       async saveSettings(s){state.settings=s;return s},async saveProduct(p){delete p.base;p.id||=newId("p");let i=state.products.findIndex(x=>x.id===p.id);if(i<0)state.products.unshift(p);else state.products[i]=p;return p},
+      async renameSections(moves){for(const m of [...moves].sort((a,b)=>("sub" in a)-("sub" in b)))state.products=state.products.map(p=>p.category!==m.cat||("sub" in m&&p.subcategory!==m.sub)?p:{...p,["sub" in m?"subcategory":"category"]:m.to})},
       async deleteProduct(p){state.products=state.products.filter(x=>x.id!==p.id)},
       async cancelOrder(no,m){const o=state.orders.find(o=>o.no===no&&o.customer.mobile===m);if(!o||o.status!=="new")throw Error("مينفعش تلغي الطلب ده من هنا، تواصل مع المتجر");o.status="cancelled";o.customer={...o.customer,cancelledBy:"customer"}},
       async createOrder(items,c){const rows=items.map(x=>({...x,...state.products.find(p=>p.id===x.id)}));const o={id:newId("o"),no:(state.seq=Math.max(state.seq||1000,...state.orders.map(o=>o.no))+1),createdAt:new Date().toISOString(),status:"new",customer:c,items:rows,...orderTotals(rows,state.settings,c.gov)};const pct=c.coupon&&await api.checkCoupon(c.coupon);if(pct){o.coupon=c.coupon;o.discount=Math.round(o.sub*pct/100);o.total-=o.discount}if(c.payment==="deposit")o.customer={...c,deposit:depositAmount(state.settings,o.total)};state.orders.unshift(o);return o},
-      async listOrders(){return state.orders},async setOrderStatus(id,status){state.orders=state.orders.map(o=>o.id===id?{...o,status,doneAt:status==="done"?(o.status==="done"&&o.doneAt||Date.now()):null}:o)},async deleteOrder(id){const o=state.orders.find(x=>x.id===id);if(o?.status==="done"){const {status,createdAt,total,fee,items}=o;(state.archive||=[]).push({status,createdAt,total,fee,items})}state.orders=state.orders.filter(x=>x.id!==id)}};
-    for(const k of ["register","saveSettings","saveProduct","deleteProduct","createOrder","cancelOrder","setOrderStatus","deleteOrder","savePrivate","requestStock","deleteRequest","purgeStatus"]){const f=api[k].bind(api);api[k]=async(...a)=>{const r=await f(...a);localStorage.setItem("demo_store",JSON.stringify(state));return r}}
+      async listOrders(closedLimit=Infinity){let n=0;return state.orders.filter(o=>!CLOSED.includes(o.status)||++n<=closedLimit)},
+      async closedCounts(){const c=s=>state.orders.filter(o=>o.status===s).length;return {done:c("done"),cancelled:c("cancelled")}},async setOrderStatus(id,status){state.orders=state.orders.map(o=>o.id===id?{...o,status,doneAt:status==="done"?(o.status==="done"&&o.doneAt||Date.now()):null}:o)},async deleteOrder(id){const o=state.orders.find(x=>x.id===id);if(o?.status==="done"){const {status,createdAt,total,fee,items}=o;(state.archive||=[]).push({status,createdAt,total,fee,items})}state.orders=state.orders.filter(x=>x.id!==id)}};
+    for(const k of ["register","renameSections","saveSettings","saveProduct","deleteProduct","createOrder","cancelOrder","setOrderStatus","deleteOrder","savePrivate","requestStock","deleteRequest","purgeStatus"]){const f=api[k].bind(api);api[k]=async(...a)=>{const r=await f(...a);localStorage.setItem("demo_store",JSON.stringify(state));return r}}
     return api;
   }
   function remote(){
     const SESSION="sasa_auth_"+SLUG;
     const read=()=>{try{return JSON.parse(localStorage.getItem(SESSION))}catch{return null}};
     const write=s=>s?localStorage.setItem(SESSION,JSON.stringify({access:s.access_token,refresh:s.refresh_token,until:Date.now()+(s.expires_in-60)*1000})):localStorage.removeItem(SESSION);
-    async function send(path,{method="GET",body,token,headers={}}={}){
+    async function send(path,{method="GET",body,token,headers={},count}={}){
       const h={apikey:KEY,...headers};if(token)h.Authorization="Bearer "+token;
       if(body!==undefined&&!(body instanceof Blob)){h["Content-Type"]="application/json";body=JSON.stringify(body)}
       let r,t;
       try{r=await fetch(URL_+path,{method,headers:h,body,cache:"no-store",signal:AbortSignal.timeout?.(body instanceof Blob?90000:25000)});t=await r.text()}
       catch{throw Error("تعذر الاتصال، اتأكد من النت وجرّب تاني")}
       let j;try{j=JSON.parse(t)}catch{}
-      if(!r.ok)throw Object.assign(Error(arabicError(j?.message||j?.msg||j?.error_description,r.status)),{status:r.status,code:j?.code});return j;
+      if(!r.ok)throw Object.assign(Error(arabicError(j?.message||j?.msg||j?.error_description,r.status)),{status:r.status,code:j?.code});return count?Number(r.headers.get("content-range")?.split("/")[1])||0:j;
     }
     /* رسائل Supabase بالإنجليزي تتحول لعربي مفهوم */
     function arabicError(m,status){
@@ -65,6 +68,10 @@ const DB = (() => {
       refreshing||=send("/auth/v1/token?grant_type=refresh_token",{method:"POST",body:{refresh_token:s.refresh}}).then(n=>{write(n);return n.access_token}).catch(e=>{if([400,401,403].includes(e.status)){write(null);return null}throw e}).finally(()=>{refreshing=null});
       return refreshing}
     async function owner(path,opts={}){const t=await token();if(!t)throw Object.assign(Error("الجلسة انتهت، سجّل الدخول من جديد"),{expired:true});return send(path,{...opts,token:t})}
+    /* Supabase بيرجّع 1000 صف بالكتير في المرة، فبنحمّل على دفعات لحد ما يخلصوا */
+    async function every(path,limit=Infinity){const out=[];while(out.length<limit){const page=await owner(`${path}&limit=${Math.min(1000,limit-out.length)}&offset=${out.length}`);if(!page.length)break;out.push(...page)}return out}
+    /* لو صف جديد وصل بين دفعتين، ممكن صف يتكرر */
+    const unique=rows=>[...new Map(rows.map(x=>[x.id,x])).values()];
     async function shop(){if(!SLUG)throw Error("رابط المتجر ناقص. أضف ?shop=اسم-المتجر");const id=await send("/rest/v1/rpc/shop_id_by_slug",{method:"POST",body:{p_slug:SLUG}});if(!id)throw Error("المتجر غير موجود");return {id}}
     const CACHE="shop_cache:"+SLUG, TTL=600000; /* 10 دقايق */
     const dropCache=()=>{try{localStorage.removeItem(CACHE)}catch{}};
@@ -84,8 +91,8 @@ const DB = (() => {
         let c=null;if(admin)dropCache();else if(!fresh)try{c=JSON.parse(localStorage.getItem(CACHE))}catch{}
         if(c&&Date.now()-c.t<TTL)SHOP={id:c.id};
         else{
-          if(admin){const sid=await shopId(),[st,s,p]=await Promise.all([status(await token()),settings(),owner("/rest/v1/products?shop_id=eq."+sid+"&select=id,data&order=created_at.desc&limit=1000")]);c={t:Date.now(),id:sid,s,p,st}}
-          else{const r=await send("/rest/v1/rpc/shop_public",{method:"POST",body:{p_slug:SLUG}});if(!r)throw Error("المتجر غير موجود");SHOP={id:r.id};c={t:Date.now(),id:r.id,s:r.settings,p:r.products,st:{active:r.active}};if(r.active)try{localStorage.setItem(CACHE,JSON.stringify(c))}catch{}}}
+          if(admin){const sid=await shopId(),[st,s,p]=await Promise.all([status(await token()),settings(),every("/rest/v1/products?shop_id=eq."+sid+"&select=id,data&order=created_at.desc,id.desc").then(unique)]);c={t:Date.now(),id:sid,s,p,st}}
+          else{const r=await send("/rest/v1/rpc/shop_public",{method:"POST",body:{p_slug:SLUG}});if(!r)throw Error("المتجر غير موجود");SHOP={id:r.id};c={t:Date.now(),id:r.id,s:r.settings,p:r.products,st:{active:r.active}};if(r.active)try{localStorage.setItem(CACHE,JSON.stringify(c))}catch{dropCache()}}}
         return view(c,admin)},
       cached(){try{return view(JSON.parse(localStorage.getItem(CACHE)),false)}catch{return null}},
       async hasAccount(){return true},
@@ -103,6 +110,7 @@ const DB = (() => {
         if(r.conflict){await removeImages(fresh);throw Object.assign(Error("الكمية اتغيرت وانت بتعدّل. حدّثنا الخانة بالرقم الحالي، راجعها ودوس حفظ"),{current:r.data})}
         await removeImages((r.oldImages||[]).filter(x=>!imgs.includes(x)));return {...r.data,id}},
       async deleteProduct(p){const sid=await shopId();await must(owner("/rest/v1/products?shop_id=eq."+sid+"&id=eq."+encodeURIComponent(p.id),{method:"DELETE",headers:{Prefer:"return=representation"}}));await removeImages(p.images)},
+      async renameSections(moves){const sid=await shopId();try{await owner("/rest/v1/rpc/rename_sections",{method:"POST",body:{p_shop:sid,p_moves:moves}})}catch(e){if(e.status===404)throw Error("شغّل ملف fixes-4.sql في Supabase الأول");throw e}},
       async createOrder(items,customer){return send("/rest/v1/rpc/create_order",{method:"POST",body:{p_shop_slug:SLUG,p_items:items,p_customer:customer}}).then(r=>{if(r?.error)throw Object.assign(Error(r.error),{rejected:true});return r}).catch(e=>{if(e.status>=400&&e.status<500)e.rejected=true;throw e}).finally(dropCache)},
       async cancelOrder(no,mobile){let r;try{r=await send("/rest/v1/rpc/cancel_order",{method:"POST",body:{p_shop_slug:SLUG,p_no:no,p_mobile:mobile}})}catch(e){if(e.status===404)throw Error("الإلغاء لسه مش متاح، تواصل مع المتجر");throw e}if(r?.error)throw Error(r.error);dropCache()},
       async reviews(pid){return send("/rest/v1/rpc/product_reviews",{method:"POST",body:{p_shop_slug:SLUG,p_product:pid}})},
@@ -128,8 +136,13 @@ const DB = (() => {
       async listBlocked(){return owner("/rest/v1/blocked_mobiles?shop_id=eq."+await shopId()+"&select=mobile&order=at.desc")},
       async setBlocked(mobile,on){const sid=await shopId();await must(owner("/rest/v1/blocked_mobiles"+(on?"":"?shop_id=eq."+sid+"&mobile=eq."+encodeURIComponent(mobile)),{method:on?"POST":"DELETE",body:on?{shop_id:sid,mobile}:undefined,headers:{Prefer:"return=representation"+(on?",resolution=merge-duplicates":"")}}))},
       async savePush(sub){const sid=await shopId();await must(owner("/rest/v1/push_subs",{method:"POST",body:{shop_id:sid,endpoint:sub.endpoint,sub},headers:{Prefer:"return=representation,resolution=merge-duplicates"}}))},
-      async customerLog(){const sid=await shopId();return owner("/rest/v1/customer_log?shop_id=eq."+sid+"&select=order_id,mobile,name,result&order=at.desc&limit=5000")},
-      async listOrders(){const sid=await shopId(),r=[];for(;;){const page=await owner("/rest/v1/orders?shop_id=eq."+sid+"&select=*&order=created_at.desc,id.desc&limit=1000&offset="+r.length);if(!page.length)break;r.push(...page)}return r.map(x=>({id:x.id,no:x.order_no,createdAt:x.created_at,status:x.status,customer:x.customer,items:x.items,sub:Number(x.sub),fee:x.fee===null?null:Number(x.fee),total:Number(x.total),discount:Number(x.discount||0),coupon:x.coupon||"",stockHeld:x.stock_held,doneAt:x.done_at}))},
+      async customerLog(){const sid=await shopId();return every("/rest/v1/customer_log?shop_id=eq."+sid+"&select=order_id,mobile,name,result&order=at.desc,order_id.desc")},
+      /* كل الطلبات المفتوحة دايمًا، والمنتهية (اتسلمت/اتلغت) أحدث closedLimit بس */
+      async listOrders(closedLimit=Infinity){const base="/rest/v1/orders?shop_id=eq."+await shopId()+"&select=*&order=created_at.desc,id.desc&status=in.";
+        const [open,closed]=await Promise.all([every(base+"(new,confirmed,shipped)"),every(base+"(done,cancelled)",closedLimit)]);
+        return unique([...open,...closed]).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)).map(x=>({id:x.id,no:x.order_no,createdAt:x.created_at,status:x.status,customer:x.customer,items:x.items,sub:Number(x.sub),fee:x.fee===null?null:Number(x.fee),total:Number(x.total),discount:Number(x.discount||0),coupon:x.coupon||"",stockHeld:x.stock_held,doneAt:x.done_at}))},
+      async closedCounts(){const sid=await shopId(),one=status=>owner(`/rest/v1/orders?shop_id=eq.${sid}&status=eq.${status}&select=id&limit=1`,{headers:{Prefer:"count=exact"},count:true});
+        const [done,cancelled]=await Promise.all([one("done"),one("cancelled")]);return {done,cancelled}},
       async setOrderStatus(id,status){const sid=await shopId();await must(owner("/rest/v1/orders?shop_id=eq."+sid+"&id=eq."+encodeURIComponent(id),{method:"PATCH",body:{status},headers:{Prefer:"return=representation"}}))},
       async deleteOrder(id){const sid=await shopId();await must(owner("/rest/v1/orders?shop_id=eq."+sid+"&id=eq."+encodeURIComponent(id),{method:"DELETE",headers:{Prefer:"return=representation"}}))}
     };
