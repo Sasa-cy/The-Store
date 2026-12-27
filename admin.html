@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https: http:; connect-src 'self' https: data:; object-src 'none'; base-uri 'self'">
+  <title>لوحة صاحب المتجر</title>
+  <link rel="icon" href="data:,">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;700&family=Cairo:wght@400;600;700;800&display=swap">
+  <link rel="stylesheet" href="style.css?v=62">
+  <link rel="stylesheet" href="admin.css?v=62">
+  <script src="boot.js?v=62"></script>
+</head>
+<body class="panel">
+  <form class="login hidden" id="auth" novalidate>
+    <h2 id="authTitle">دخول صاحب المتجر</h2>
+    <p id="authHint"></p>
+    <input type="email" id="email" placeholder="الإيميل" autocomplete="username">
+    <input type="password" id="password" placeholder="كلمة السر" autocomplete="current-password">
+    <button class="button dark full" id="authBtn">دخول</button>
+    <button type="button" class="button full" id="forgot">نسيت كلمة السر؟</button>
+  </form>
+
+  <form class="login hidden" id="welcome">
+    <h2>أهلًا بيك 👋</h2>
+    <p>اكتب بيانات متجرك علشان تظهر للزبائن.</p>
+    <input name="name" placeholder="اسم المتجر" maxlength="40" required>
+    <input name="phone" type="tel" placeholder="رقم واتساب (01XXXXXXXXX)" required>
+    <button class="button dark full">ابدأ</button>
+    <button type="button" class="button full" id="welcomeLogout">خروج</button>
+  </form>
+
+  <div id="app" class="hidden">
+    <header class="panel-head">
+      <span class="brand" data-store-name></span>
+      <div><a class="button" href="index.html" id="openStore" target="_blank">فتح المتجر</a> <button class="button" id="copyLink">نسخ رابط الزبائن</button> <button class="button" id="logout">خروج</button></div>
+    </header>
+    <div class="demo hidden" id="subNotice" role="alert"></div>
+    <div class="tidy hidden" id="purgeAlert" role="alert"></div>
+    <div class="demo hidden" id="demo">⚠️ وضع التجربة: التعديلات محفوظة على المتصفح ده بس. علشان تظهر لكل الزبائن اربط قاعدة البيانات.</div>
+    <div class="stats" id="stats"></div>
+    <nav class="tabs" aria-label="أقسام اللوحة">
+      <button type="button" class="active" data-tab="products"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6zM9 10V7a3 3 0 0 1 6 0v3"/></svg><span>المنتجات</span></button>
+      <button type="button" data-tab="orders"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/></svg><span>الطلبات</span> <b class="tab-badge hidden" id="newBadge"></b></button>
+      <button type="button" data-tab="report"><svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V4M19 20v-6"/></svg><span>التقارير</span></button>
+      <button type="button" data-tab="reviews"><svg viewBox="0 0 24 24"><path d="m12 3 2.6 5.6 6 .7-4.5 4.100 1.2 6-5.3-3-5.3 3 1.2-6L3.4 9.3l6-.7z"/></svg><span>التقييمات</span></button>
+      <button type="button" data-tab="settings"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4"/></svg><span>الإعدادات</span></button>
+    </nav>
+
+    <section data-section="products">
+      <div class="toolbar"><button class="button dark" id="newProduct">＋ منتج جديد</button><input id="adminSearch" type="search" placeholder="ابحث في منتجاتك..."></div>
+      <form id="productForm" class="form hidden">
+        <h3 id="formTitle"></h3>
+        <label>اسم المنتج<input name="name" maxlength="120" required></label>
+        <label>القسم<select name="category"></select></label>
+        <label>السعر بالجنيه<input name="price" inputmode="decimal" autocomplete="off" required></label>
+        <label>السعر قبل الخصم (اختياري)<input name="oldPrice" inputmode="decimal" autocomplete="off"></label>
+        <label id="stockField">الكمية المتاحة (فارغ = بدون حد)<input name="stock" inputmode="numeric" autocomplete="off"></label>
+        <label>المقاسات (افصل بفاصلة)<input name="sizes" placeholder="S، M، L"></label>
+        <label>الألوان (افصل بفاصلة)<input name="colors" placeholder="أسود، أبيض"></label>
+        <label class="check wide"><input type="checkbox" name="perVariant"> كمية مستقلة لكل مقاس ولون</label>
+        <div id="variantGrid" class="variant-grid wide hidden"></div>
+        <label class="wide">الوصف<textarea name="description" rows="3" maxlength="1500"></textarea></label>
+        <label class="wide">صور المنتج (اضغط ★ علشان تخلي الصورة رئيسية)<input id="images" type="file" accept="image/*" multiple></label>
+        <div id="preview" class="preview wide"></div>
+        <label class="check"><input type="checkbox" name="isNew"> علامة «جديد»</label>
+        <label class="check"><input type="checkbox" name="hidden"> إخفاء من المتجر</label>
+        <div class="wide actions"><button class="button dark">حفظ المنتج</button><button type="button" class="button" id="cancel">إلغاء</button></div>
+      </form>
+      <div id="list"></div>
+    </section>
+
+    <section data-section="orders" class="hidden">
+      <div class="toolbar"><input id="orderSearch" type="search" placeholder="رقم الطلب أو الاسم أو الموبايل" aria-label="بحث في الطلبات"><button class="button" id="refreshOrders">تحديث</button></div>
+      <div class="today"><b id="today"></b><button type="button" class="button" id="exportOrders">تنزيل Excel</button></div>
+      <div class="filters" id="orderFilters"></div>
+      <div class="tidy hidden" id="purgeNote" role="status"></div>
+      <div id="orders"></div>
+    </section>
+
+    <section data-section="report" class="hidden">
+      <div id="report"></div>
+    </section>
+
+    <section data-section="reviews" class="hidden">
+      <div id="reviewList"></div>
+    </section>
+
+    <section data-section="settings" class="hidden">
+      <form id="settingsForm">
+        <fieldset class="form" id="s-store">
+        <h3>بيانات المتجر</h3>
+        <label>اسم المتجر<input name="name" maxlength="40" required></label>
+        <label>رقم واتساب لاستقبال الطلبات<input name="phone" type="tel" placeholder="01XXXXXXXXX" required></label>
+        <label class="wide">اللوجو (اختياري)<input type="file" accept="image/*" data-image="logo"></label>
+        <div class="preview wide" data-preview="logo"></div>
+        <div class="wide colors"><b>مجموعات ألوان جاهزة</b><div id="palettes" class="palettes"></div><button type="button" class="button" id="fromLogo">🎨 ألوان من اللوجو بتاعي</button></div>
+        <label class="wide pick-color"><input name="accent2" type="color"><span>اللون التاني<small>للأسعار والعلامات</small></span></label>
+        <div class="wide colors"><b>اللون الأساسي (للزراير)</b><div id="swatches"></div><label class="pick-color"><input name="accent" type="color"><span>لون من اختيارك<small>دوس على الدايرة</small></span><output id="accentHex" dir="ltr"></output></label></div>
+        <div class="wide themes"><b>تصميم المتجر (لون الخلفية)</b><div><small>ألوان فاتحة</small><label><input type="radio" name="theme" value="classic"><i style="background:#ffffff;color:#1d1b19"><b></b><u></u><u></u><s></s></i><span>أبيض</span></label><label><input type="radio" name="theme" value="cream"><i style="background:#fbf6ec;color:#2b2118"><b></b><u></u><u></u><s></s></i><span>كريمي</span></label><label><input type="radio" name="theme" value="rose"><i style="background:#fde8ee;color:#3a1f2a"><b></b><u></u><u></u><s></s></i><span>وردي</span></label><label><input type="radio" name="theme" value="mint"><i style="background:#e3f4eb;color:#14302a"><b></b><u></u><u></u><s></s></i><span>أخضر هادي</span></label><label><input type="radio" name="theme" value="sky"><i style="background:#e4f1fd;color:#10263a"><b></b><u></u><u></u><s></s></i><span>سماوي</span></label><label><input type="radio" name="theme" value="lavender"><i style="background:#eee8fc;color:#261d42"><b></b><u></u><u></u><s></s></i><span>لافندر</span></label><label><input type="radio" name="theme" value="peach"><i style="background:#ffeade;color:#3f2116"><b></b><u></u><u></u><s></s></i><span>خوخي</span></label><label><input type="radio" name="theme" value="sand"><i style="background:#efe6d3;color:#332a17"><b></b><u></u><u></u><s></s></i><span>رملي</span></label><small>ألوان غامقة</small><label><input type="radio" name="theme" value="dark"><i style="background:#131315;color:#f2f0ec"><b></b><u></u><u></u><s></s></i><span>أسود</span></label><label><input type="radio" name="theme" value="navy"><i style="background:#0f172a;color:#eef2ff"><b></b><u></u><u></u><s></s></i><span>كحلي</span></label><label><input type="radio" name="theme" value="forest"><i style="background:#0f1f19;color:#ecf7f1"><b></b><u></u><u></u><s></s></i><span>زيتي غامق</span></label><label><input type="radio" name="theme" value="plum"><i style="background:#1c1228;color:#f5eefd"><b></b><u></u><u></u><s></s></i><span>بنفسجي غامق</span></label><label><input type="radio" name="theme" value="coffee"><i style="background:#1e1612;color:#f8eee6"><b></b><u></u><u></u><s></s></i><span>بني غامق</span></label><label><input type="radio" name="theme" value="wine"><i style="background:#230f16;color:#fdecef"><b></b><u></u><u></u><s></s></i><span>نبيتي</span></label></div></div>
+        <label>شكل الحواف<select name="shape"><option value="normal">عادي</option><option value="round">مدوّر</option><option value="sharp">حاد</option></select></label>
+        <label>الأقسام (افصل بفاصلة)<input name="categories"></label>
+        </fieldset>
+        <fieldset class="form" id="s-home">
+        <h3>الصفحة الرئيسية</h3>
+        <label class="wide">الشريط العلوي<input name="announcement"></label>
+        <label class="wide">العنوان الكبير<input name="heroTitle"></label>
+        <label class="wide">الوصف تحت العنوان<input name="heroText"></label>
+        <label class="wide">صورة الواجهة (اختياري)<input type="file" accept="image/*" data-image="heroImage"></label>
+        <div class="preview wide" data-preview="heroImage"></div>
+
+        <label>السطر الصغير فوق العنوان<input name="eyebrow"></label>
+        <label>ميزة المتجر<input name="benefit"></label>
+        <label>عنوان المساعدة<input name="helpTitle"></label>
+        <label>نص المساعدة<input name="helpText"></label>
+        </fieldset>
+        <fieldset class="form" id="s-ads">
+        <h3>الإعلانات</h3>
+        <label>رقم Facebook Pixel<input name="fbPixel"></label>
+        <label>كود TikTok Pixel<input name="ttPixel"></label>
+        </fieldset>
+        <fieldset class="form" id="s-pay">
+        <h3>الدفع</h3>
+        <label>إثبات التحويل (صورة)<select name="proof"><option value="on">اطلبها من الزبون</option><option value="off">من غير صورة</option></select></label>
+        <label>مدة حجز المخزون<select name="holdHours"><option value="0">من غير حجز (الخصم عند التأكيد)</option><option value="1">ساعة</option><option value="2">ساعتين</option><option value="6">6 ساعات</option><option value="12">12 ساعة</option><option value="24">24 ساعة</option><option value="48">48 ساعة</option></select></label>
+        
+        <label>الدفع عند الاستلام<select name="cod"><option value="">مقفول (يشتغل لوحده لو مفيش طرق تانية)</option><option value="on">شغال</option></select></label>
+        <label>رقم فودافون كاش<input name="vodafoneCash" type="tel" dir="ltr" placeholder="010XXXXXXXX"></label>
+        <label>رابط الدفع بالفيزا<input name="cardLink" type="url" dir="ltr" placeholder="https://"></label>
+        <label class="wide">إنستاباي أو محفظة تانية (أورانج / اتصالات / وي)<input name="transferInfo" dir="auto" maxlength="80"></label>
+        <p class="wide hint">رابط الفيزا بتاخده من شركة دفع زي Paymob.</p>
+        </fieldset>
+        <fieldset class="form" id="s-deposit">
+        <h3>العربون</h3>
+        <label>العربون: كام في المية من الإجمالي؟ (فاضي = مقفول)<input name="deposit" inputmode="numeric" autocomplete="off" placeholder="مثلاً 30"></label>
+        <label>محفظة العربون<input name="depositWallet" type="tel" dir="ltr" placeholder="01XXXXXXXXX"></label>
+        <label>إنستاباي العربون<input name="depositInsta" dir="auto" maxlength="80"></label>
+        <label>رابط فيزا العربون<input name="depositLink" type="url" dir="ltr" placeholder="https://"></label>
+        <p class="wide hint">العربون طريقة دفع لوحدها بأرقامها. لو عايزه بس، سيب خانات طرق الدفع التانية فاضية.</p>
+        </fieldset>
+        <fieldset class="form" id="s-delivery">
+        <h3>التوصيل</h3>
+        <label>سعر التوصيل (فارغ = يتحدد لاحقًا)<input name="delivery" inputmode="decimal" autocomplete="off"></label>
+        <label>توصيل مجاني لو الطلب وصل لمبلغ (بالجنيه)<input name="freeOver" inputmode="decimal" autocomplete="off"></label>
+        <label>توصيل مجاني لو عدد القطع وصل لـ (من أي صنف)<input name="freeQty" inputmode="numeric" autocomplete="off" placeholder="مثلاً 2"></label>
+        <label class="wide">أسعار المحافظات (سطر لكل محافظة، والباقي بالسعر العام)<textarea name="zones" rows="4" placeholder="القاهرة=60&#10;أسوان=100"></textarea></label>
+        </fieldset>
+        <fieldset class="form" id="s-contact">
+        <h3>التواصل</h3>
+        <label>رابط فيسبوك<input name="facebook" type="url" dir="ltr" placeholder="https://"></label>
+        <label>رابط إنستجرام<input name="instagram" type="url" dir="ltr" placeholder="https://"></label>
+        <label>رابط تيك توك<input name="tiktok" type="url" dir="ltr" placeholder="https://"></label>
+        <label>مواعيد العمل<input name="hours"></label>
+        <label class="wide">مدة الشحن<input name="shipTime" maxlength="120" placeholder="مثلًا: من ٢ لـ ٥ أيام عمل"></label>
+        <label class="wide">العنوان<input name="address"></label>
+        <label class="wide">سياسة الاستبدال والاسترجاع<textarea name="policy" rows="3"></textarea></label>
+        </fieldset>
+        <fieldset class="form" id="s-notify">
+        <h3>إشعار الطلبات (واتساب / تليجرام)</h3>
+        <p class="wide tidy">لو الواتساب مش شغال أو البوت مليان، اعمل التليجرام. وتقدر تشغّل الاتنين مع بعض.</p>
+        <h4 class="wide">١) واتساب</h4>
+        <ol class="wide steps">
+          <li>افتح <a href="https://www.callmebot.com/blog/free-api-whatsapp-messages/" target="_blank" rel="noopener">صفحة CallMeBot</a> وخد رقم البوت الحالي واحفظه عندك.</li>
+          <li>ابعتله على واتساب: <b dir="ltr">I allow callmebot to send me messages</b></li>
+          <li>اكتب رقمك والمفتاح اللي هيرد بيه هنا.</li>
+        </ol>
+        <label>رقم الواتساب اللي يستقبل الإشعار<input name="notify_phone" type="tel" dir="ltr" placeholder="01XXXXXXXXX"></label>
+        <label>مفتاح الإشعار (APIKEY)<input name="notify_key" dir="ltr" autocomplete="off"></label>
+        <h4 class="wide">٢) تليجرام</h4>
+        <ol class="wide steps">
+          <li>افتح <a href="https://t.me/BotFather" target="_blank" rel="noopener">BotFather</a> وابعت <b dir="ltr">/newbot</b>، واختار اسم للبوت، وبعده يوزر آخره <b dir="ltr">bot</b>.</li>
+          <li>انسخ التوكن اللي هيديهولك والصقه هنا.</li>
+          <li>افتح البوت الجديد ودوس <b dir="ltr">Start</b>.</li>
+          <li>ارجع هنا ودوس «هات رقم المحادثة».</li>
+        </ol>
+        <label>توكن البوت<input name="tg_token" dir="ltr" autocomplete="off" placeholder="123456:ABC..."></label>
+        <label>رقم المحادثة<input name="tg_chat" dir="ltr" inputmode="numeric" autocomplete="off"></label>
+        <div class="wide"><button type="button" class="button" id="tgFind">هات رقم المحادثة</button></div>
+        <p class="wide hint">بعد ما تخلص دوس «حفظ التغييرات»، وبعدها ابعت رسالة تجربة.</p>
+        <div class="wide"><button type="button" class="button dark" id="testNotify">ابعت رسالة تجربة</button></div>
+        </fieldset>
+        <fieldset class="form" id="s-coupons">
+        <h3>أكواد الخصم</h3>
+        <label class="wide">سطر لكل كود: الكود=النسبة=آخر يوم=عدد المرات (آخر خانتين اختياري)<textarea name="coupons" rows="3" dir="ltr" placeholder="EID10=10=2027-03-31=50"></textarea></label>
+        </fieldset>
+        <fieldset class="form" id="s-backup">
+        <h3>النسخة الاحتياطية</h3>
+        <p class="wide hint">بتنزّل ملف فيه المنتجات والطلبات والإعدادات. فيه بيانات الزبائن، فاحفظه في مكان أمان ومتبعتوش لحد. الصور مش جواه.</p>
+        <div class="wide"><button type="button" class="button" id="backup">تنزيل نسخة احتياطية</button></div>
+        </fieldset>
+        <fieldset class="form" id="s-security">
+        <h3>الأمان</h3>
+        <label class="wide">كلمة سر جديدة (اتركها فارغة لو مش هتغيرها)<input name="password" type="password" autocomplete="new-password"></label>
+        </fieldset>
+      </form>
+    </section>
+  </div>
+
+  <div class="savebar hidden" id="savebar"><span id="saveCount"></span><button class="button" id="discard">إلغاء</button><button class="button dark" id="saveAll">حفظ التغييرات</button></div>
+  <div class="toast" id="toast" role="status"></div>
+  <div id="invoice"></div>
+  <script src="config.js?v=62"></script>
+  <script src="common.js?v=62"></script>
+  <script src="db.js?v=62"></script>
+  <script src="admin.js?v=62"></script>
+</body>
+</html>
