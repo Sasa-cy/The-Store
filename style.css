@@ -564,3 +564,6 @@ html[data-shape=round]{--radius:20px}html[data-shape=sharp]{--radius:2px}
 @media(hover:hover){.quick{left:50%;right:8px;padding:0 4px}.buy{left:8px;right:calc(50% + 4px);opacity:0}.card-wrap:hover .buy,.buy:focus-visible{opacity:1}.card-wrap:has(.pick) .buy{right:8px}.card-wrap:has(.pick) .pick{top:calc(133.33cqw - 52px)}}
 
 .shop .search-box input:focus-visible { outline:0 }
+/* الأقسام الفرعية */
+.sub-row:not(.hidden){display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:-8px 0 18px;padding-block:2px}
+body.home .sub-row{display:none}

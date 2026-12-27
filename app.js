@@ -6,7 +6,7 @@ const PAY = { cod: "الدفع عند الاستلام", card: "فيزا", vodaf
 const TRACK = { new: "استلمنا طلبك ومستني التأكيد", confirmed: "تم التأكيد", shipped: "في الشحن", done: "تم التسليم", cancelled: "ملغي" };
 const PAGE = 24, HOME_COUNT = 8, SALE = "__sale", REQ_KEY = "shop_req:" + SHOP_KEY;
 let lastReq = null;
-let coupon = null, data, cart = [], favs = [], category = "", favOnly = false, sending = false, buyNow = null, shown = PAGE;
+let coupon = null, data, cart = [], favs = [], category = "", subcat = "", favOnly = false, sending = false, buyNow = null, shown = PAGE;
 /* buyNow = شراء مباشر من غير ما يلمس الحقيبة */
 const bagRows = () => buyNow ? [buyNow] : cart;
 
@@ -208,9 +208,9 @@ const card = p => {
 function filtered() {
   const q = normalizeText($("#search").value), sort = $("#sort").value;
   /* البحث بيدور في المتجر كله، مش في القسم المفتوح بس */
-  const inCategory = p => q || !category || category === "الكل" || (category === SALE ? onSale(p) : p.category === category);
+  const inCategory = p => q || !category || category === "الكل" || (category === SALE ? onSale(p) : p.category === category && (!subcat || p.subcategory === subcat));
   const items = data.products.filter(p => inCategory(p) && (!favOnly || favs.includes(p.id)) &&
-    (!q || normalizeText(`${p.name} ${p.category} ${p.description}`).includes(q)));
+    (!q || normalizeText(`${p.name} ${p.category} ${p.subcategory} ${p.description}`).includes(q)));
   if (isHome()) return items.sort((a, b) => a.soldOut - b.soldOut);
   if (sort === "low") items.sort((a, b) => a.price - b.price);
   else if (sort === "high") items.sort((a, b) => b.price - a.price);
@@ -219,10 +219,20 @@ function filtered() {
   return sort === "new" ? items.filter(p => p.isNew) : items;
 }
 
+/* شريط الأقسام الفرعية: بيظهر جوه القسم، وللي فيه منتجات بس */
+function renderSubs() {
+  const open = !favOnly && !$("#search").value.trim() && category;
+  const subs = open ? subsOf(data.settings, category).filter(s => data.products.some(p => p.category === category && p.subcategory === s)) : [];
+  if (!subs.includes(subcat)) subcat = "";
+  $("#subFilters").classList.toggle("hidden", !subs.length);
+  $("#subFilters").innerHTML = subs.length ? ["", ...subs].map(s => `<button type="button" class="filter${s === subcat ? " active" : ""}" aria-pressed="${s === subcat}" data-sub="${esc(s)}">${esc(s || "الكل")}</button>`).join("") : "";
+}
+
 const hasSize = (p, size) => p.sizes.includes(size) && (p.colors.length ? p.colors : [""]).some(c => stockOf(p, size, c) > 0);
 
 function renderProducts(animate = false) {
   const q = $("#search").value.trim(), home = isHome();
+  renderSubs();
   const base = filtered();
   const sizes = home ? [] : [...new Set(base.flatMap(p => p.sizes))];
   const chosen = sizes.includes($("#sizeFilter").value) ? $("#sizeFilter").value : "";
@@ -233,7 +243,7 @@ function renderProducts(animate = false) {
   const grid = $("#grid");
   grid.classList.toggle("animate", animate);
   grid.innerHTML = items.slice(0, home ? HOME_COUNT : shown).map(card).join("");
-  const title = favOnly ? "المفضلة" : q ? "نتائج البحث" : home ? (items.length > HOME_COUNT ? "وصل حديثًا" : "منتجاتنا") : catName(category);
+  const title = favOnly ? "المفضلة" : q ? "نتائج البحث" : home ? (items.length > HOME_COUNT ? "وصل حديثًا" : "منتجاتنا") : catName(category) + (subcat ? ` · ${subcat}` : "");
   $("#gridTitle").textContent = title;
   $("#crumb").textContent = title;
   $("#resultCount").textContent = `${num(items.length)} منتج`;
@@ -250,6 +260,7 @@ const refreshList = (animate = true) => { shown = PAGE; renderProducts(animate);
 /* يعرض القسم من غير ما يلمس تاريخ المتصفح */
 function showCategory(cat) {
   category = cat;
+  subcat = "";
   if (favOnly) setFavOnly(false, false);
   $("#search").value = "";
   $("#sizeFilter").value = "";
@@ -360,14 +371,15 @@ function openProduct(id) {
   const chosen = { size: p.sizes.length === 1 ? p.sizes[0] : "", color: p.colors.length === 1 ? p.colors[0] : "", qty: 1 };
   const choices = (key, label, values) => values.length ? `<div class="label">${label}</div><div class="choices" data-key="${key}">
     ${values.map(v => `<button class="choice${chosen[key] === v ? " selected" : ""}" data-value="${esc(v)}">${esc(v)}</button>`).join("")}</div>` : "";
-  const related = data.products.filter(x => x.category === p.category && x.id !== p.id && !x.soldOut).slice(0, 8);
+  const related = data.products.filter(x => x.category === p.category && x.id !== p.id && !x.soldOut)
+    .sort((a, b) => (b.subcategory === p.subcategory) - (a.subcategory === p.subcategory)).slice(0, 8);
   const fav = favs.includes(p.id);
   $("#detail").innerHTML = `<div class="detail${p.soldOut ? " sold" : ""}">
     <div class="gallery-col">
       <div class="gallery" id="gallery">${p.images.length ? p.images.map((src, i) => `<figure><img src="${esc(src)}" alt="${esc(p.name)}"${i ? ' loading="lazy"' : ""}></figure>`).join("") : `<figure>${art(p.category)}</figure>`}</div>
       ${p.images.length > 1 ? `<div class="thumbs">${p.images.map((src, i) => `<button data-slide="${i}"${i ? "" : ' class="on"'} aria-label="صورة ${num(i + 1)}"><img src="${esc(thumbOf(src))}" alt=""></button>`).join("")}</div>` : ""}</div>
     <div class="detail-copy">
-      <p class="eyebrow">${esc(p.category)}</p><h2>${esc(p.name)}</h2>
+      <p class="eyebrow">${[p.category, p.subcategory].filter(Boolean).map(esc).join(" · ")}</p><h2>${esc(p.name)}</h2>
       <div class="detail-price">${priceHtml(p)}${onSale(p) ? ` <em>وفّرت ${money(p.oldPrice - p.price)}</em>` : ""}</div>
       ${p.soldOut ? '<p class="low">المنتج نفد حاليًا</p>' : ""}
       ${p.stock !== "" && p.stock > 0 && p.stock <= 3 ? `<p class="low">باقي ${num(p.stock)} بس في المخزون</p>` : ""}
@@ -743,6 +755,14 @@ function bind() {
     if (layerOpen()) { closeAll(); setTimeout(move, 120); } else move();
   });
   $("#grid").onclick = productClick;
+  $("#subFilters").onclick = e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    subcat = b.dataset.sub;
+    $("#sizeFilter").value = "";
+    refreshList();
+    $("#subFilters .active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  };
   let typing;
   $("#search").oninput = () => {
     clearTimeout(typing);

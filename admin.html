@@ -12,9 +12,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;700&family=Cairo:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="style.css?v=71">
-  <link rel="stylesheet" href="admin.css?v=71">
-  <script src="boot.js?v=71"></script>
+  <link rel="stylesheet" href="style.css?v=72">
+  <link rel="stylesheet" href="admin.css?v=72">
+  <script src="boot.js?v=72"></script>
 </head>
 <body class="panel">
   <form class="login hidden" id="auth" novalidate>
@@ -58,6 +58,7 @@
         <h3 id="formTitle"></h3>
         <label>اسم المنتج<input name="name" maxlength="120" required></label>
         <label>القسم<select name="category"></select></label>
+        <label id="subField" class="hidden">القسم الفرعي (اختياري)<select name="subcategory"></select></label>
         <label>السعر بالجنيه<input name="price" inputmode="decimal" autocomplete="off" required></label>
         <label>السعر قبل الخصم (اختياري)<input name="oldPrice" inputmode="decimal" autocomplete="off"></label>
         <label id="stockField">الكمية المتاحة (فارغ = بدون حد)<input name="stock" inputmode="numeric" autocomplete="off"></label>
@@ -106,6 +107,7 @@
         <div class="wide themes"><b>تصميم المتجر (لون الخلفية)</b><div><small>ألوان فاتحة</small><label><input type="radio" name="theme" value="classic"><i style="background:#ffffff;color:#1d1b19"><b></b><u></u><u></u><s></s></i><span>أبيض</span></label><label><input type="radio" name="theme" value="cream"><i style="background:#fbf6ec;color:#2b2118"><b></b><u></u><u></u><s></s></i><span>كريمي</span></label><label><input type="radio" name="theme" value="rose"><i style="background:#fde8ee;color:#3a1f2a"><b></b><u></u><u></u><s></s></i><span>وردي</span></label><label><input type="radio" name="theme" value="mint"><i style="background:#e3f4eb;color:#14302a"><b></b><u></u><u></u><s></s></i><span>أخضر هادي</span></label><label><input type="radio" name="theme" value="sky"><i style="background:#e4f1fd;color:#10263a"><b></b><u></u><u></u><s></s></i><span>سماوي</span></label><label><input type="radio" name="theme" value="lavender"><i style="background:#eee8fc;color:#261d42"><b></b><u></u><u></u><s></s></i><span>لافندر</span></label><label><input type="radio" name="theme" value="peach"><i style="background:#ffeade;color:#3f2116"><b></b><u></u><u></u><s></s></i><span>خوخي</span></label><label><input type="radio" name="theme" value="sand"><i style="background:#efe6d3;color:#332a17"><b></b><u></u><u></u><s></s></i><span>رملي</span></label><small>ألوان غامقة</small><label><input type="radio" name="theme" value="dark"><i style="background:#131315;color:#f2f0ec"><b></b><u></u><u></u><s></s></i><span>أسود</span></label><label><input type="radio" name="theme" value="navy"><i style="background:#0f172a;color:#eef2ff"><b></b><u></u><u></u><s></s></i><span>كحلي</span></label><label><input type="radio" name="theme" value="forest"><i style="background:#0f1f19;color:#ecf7f1"><b></b><u></u><u></u><s></s></i><span>زيتي غامق</span></label><label><input type="radio" name="theme" value="plum"><i style="background:#1c1228;color:#f5eefd"><b></b><u></u><u></u><s></s></i><span>بنفسجي غامق</span></label><label><input type="radio" name="theme" value="coffee"><i style="background:#1e1612;color:#f8eee6"><b></b><u></u><u></u><s></s></i><span>بني غامق</span></label><label><input type="radio" name="theme" value="wine"><i style="background:#230f16;color:#fdecef"><b></b><u></u><u></u><s></s></i><span>نبيتي</span></label></div></div>
         <label>شكل الحواف<select name="shape"><option value="normal">عادي</option><option value="round">مدوّر</option><option value="sharp">حاد</option></select></label>
         <label>الأقسام (افصل بفاصلة)<input name="categories"></label>
+        <div class="wide" id="subsBox"></div>
         </fieldset>
         <fieldset class="form" id="s-home">
         <h3>الصفحة الرئيسية</h3>
@@ -205,10 +207,10 @@
   <div class="savebar hidden" id="savebar"><span id="saveCount"></span><button class="button" id="discard">إلغاء</button><button class="button dark" id="saveAll">حفظ التغييرات</button></div>
   <div class="toast" id="toast" role="status"></div>
   <div id="invoice"></div>
-  <script src="config.js?v=71"></script>
-  <script src="common.js?v=71"></script>
-  <script src="db.js?v=71"></script>
-  <script src="admin.js?v=71"></script>
-  <script src="push.js?v=71"></script>
+  <script src="config.js?v=72"></script>
+  <script src="common.js?v=72"></script>
+  <script src="db.js?v=72"></script>
+  <script src="admin.js?v=72"></script>
+  <script src="push.js?v=72"></script>
 </body>
 </html>

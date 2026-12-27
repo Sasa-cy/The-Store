@@ -86,17 +86,18 @@ function render() {
     .map(([t, n]) => `<div><b>${num(n)}</b><span>${t}</span></div>`).join("");
   const q = normalizeText($("#adminSearch").value);
   if (!all.some(p => p.soldOut)) onlyOut = false;
-  const items = all.filter(p => (!onlyOut || p.soldOut) && normalizeText(`${p.name} ${p.category}`).includes(q)).sort((a, b) => b.soldOut - a.soldOut);
+  const items = all.filter(p => (!onlyOut || p.soldOut) && normalizeText(`${p.name} ${p.category} ${p.subcategory}`).includes(q)).sort((a, b) => b.soldOut - a.soldOut);
   const waiting = id => orders.some(o => o.status === "new" && o.items.some(x => x.id === id));
   $("#list").innerHTML = items.map(p => {
     const tags = [
       p.soldOut ? ["bad", waiting(p.id) ? "خلص، وفيه طلب لسه متأكدش" : "خلص (زوّد الكمية لما يتوفر)"] : p.stock !== "" ? [p.stock <= 3 ? "warn" : "", `متاح ${num(p.stock)}`] : null,
       p.hidden ? ["warn", "مخفي"] : null,
-      data.settings.categories.includes(p.category) ? null : ["warn", "قسمه اتشال، عدّله"]
+      data.settings.categories.includes(p.category) ? null : ["warn", "قسمه اتشال، عدّله"],
+      p.subcategory && !subsOf(data.settings, p.category).includes(p.subcategory) ? ["warn", "قسمه الفرعي اتشال، عدّله"] : null
     ].filter(Boolean);
     return `<div class="item${p.hidden ? " off" : ""}" data-id="${p.id}">
     <span class="pic">${p.images[0] ? `<img src="${esc(thumbOf(p.images[0]))}" alt="" loading="lazy">` : art(p.category)}</span>
-    <div><b>${esc(p.name)}</b><small>${esc(p.category)} · ${money(p.price)}</small><span class="tags">${tags.map(([c, t]) => `<i class="${c}">${t}</i>`).join("")}</span></div>
+    <div><b>${esc(p.name)}</b><small>${[p.category, p.subcategory].filter(Boolean).map(esc).join(" · ")} · ${money(p.price)}</small><span class="tags">${tags.map(([c, t]) => `<i class="${c}">${t}</i>`).join("")}</span></div>
     <div class="btns"><button data-act="edit">تعديل</button><button data-act="copy">نسخ</button><button data-act="hide">${p.hidden ? "إظهار" : "إخفاء"}</button><button data-act="link">رابط</button><button data-act="delete">حذف</button></div>
   </div>`; }).join("") || '<p class="empty">لا توجد منتجات. اضغط «منتج جديد».</p>';
   $("#newBadge").textContent = num(fresh);
@@ -108,6 +109,7 @@ function readSettings() {
   const f = $("#settingsForm").elements, next = { ...data.settings, ...pictures };
   for (const k of TEXT_FIELDS) next[k] = f[k]?.value.trim() ?? data.settings[k];
   next.categories = split(f.categories.value).filter(c => c !== "الكل");
+  next.subs = Object.fromEntries(next.categories.map(c => [c, split(Object.hasOwn(subsDraft, c) ? subsDraft[c] : "").filter(s => s !== "الكل")]).filter(x => x[1].length));
   const bad = next.zones.split("\n").map(l => l.trim()).filter(Boolean).find(l => { const [g, v] = l.split("=").map(x => x.trim()); return !GOVS.includes(g) || !/^\d+$/.test(latinDigits(v)); });
   if (bad) throw new Error(`راجع السطر: ${bad}`);
   next.zones = latinDigits(next.zones);
@@ -353,6 +355,20 @@ function previewPictures() {
 
 /* خانة كمية لكل تركيبة مقاس ولون */
 let variantValues = {};
+let subsDraft = {};
+/* خانة أقسام فرعية لكل قسم رئيسي، والمكتوب بيفضل وانت بتعدّل الأقسام */
+function renderSubsBox() {
+  const cats = split($("#settingsForm").elements.categories.value).filter(c => c !== "الكل");
+  $("#subsBox").innerHTML = cats.length ? '<b>الأقسام الفرعية (اختياري)</b><p class="hint">مثلًا في بناطيل: جينز، قماش. افصل بفاصلة، وبعدها دوس «حفظ التغييرات».</p>' +
+    cats.map(c => `<label>${esc(c)}<input data-subs="${esc(c)}" placeholder="من غير أقسام فرعية" value="${esc(Object.hasOwn(subsDraft, c) ? subsDraft[c] : "")}"></label>`).join("") : "";
+}
+function renderSubField(current = "") {
+  const f = $("#productForm").elements, subs = subsOf(data.settings, f.category.value);
+  const options = current && !subs.includes(current) ? [current, ...subs] : subs;
+  f.subcategory.innerHTML = '<option value="">من غير</option>' + options.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join("");
+  f.subcategory.value = current;
+  $("#subField").classList.toggle("hidden", !options.length);
+}
 function renderVariants() {
   const f = $("#productForm").elements, on = f.perVariant.checked;
   const sizes = split(f.sizes.value), colors = split(f.colors.value);
@@ -396,6 +412,7 @@ function openForm(p) {
     f.elements.colors.value = p.colors.join("، ");
     for (const k of ["isNew", "hidden"]) f.elements[k].checked = p[k];
   }
+  renderSubField(p?.subcategory || "");
   f.elements.perVariant.checked = !!p && hasVariants(p);
   variantValues = { ...p?.variants };
   renderVariants();
@@ -408,6 +425,8 @@ function fillSettings() {
   const f = $("#settingsForm");
   for (const k of TEXT_FIELDS) if (f.elements[k]) f.elements[k].value = data.settings[k];
   f.elements.categories.value = data.settings.categories.join("، ");
+  subsDraft = Object.fromEntries(Object.entries(data.settings.subs).map(([c, subs]) => [c, subs.join("، ")]));
+  renderSubsBox();
   if (secret) for (const k of PRIVATE) f.elements[k].value = secret[k] ?? "";
   pictures = { logo: data.settings.logo, heroImage: data.settings.heroImage };
   previewPictures();
@@ -448,7 +467,7 @@ async function logoColors() {
  
 }
 /* الإعدادات: قايمة منظمة، وكل قسم بيفتح لوحده */
-const GROUPS = [["متجرك", [["store", "🏪", "الاسم واللوجو والألوان"], ["home", "🖼️", "العنوان وصورة الغلاف"], ["ads", "📣", "شريط الإعلان"], ["contact", "📍", "السوشيال والمواعيد والعنوان"]]],
+const GROUPS = [["متجرك", [["store", "🏪", "الاسم واللوجو والألوان والأقسام"], ["home", "🖼️", "العنوان وصورة الغلاف"], ["ads", "📣", "شريط الإعلان"], ["contact", "📍", "السوشيال والمواعيد والعنوان"]]],
   ["البيع", [["pay", "💳", "فودافون كاش وفيزا وتحويل وعربون"], ["delivery", "🚚", "الأسعار والتوصيل المجاني"], ["coupons", "🏷️", "خصومات للزبائن"]]],
   ["الحساب", [["notify", "🔔", "واتساب وتليجرام"], ["backup", "💾", "احفظ نسخة من بياناتك"], ["security", "🔑", "كلمة السر"]]]];
 function openSet(id) {
@@ -608,6 +627,8 @@ async function start() {
   };
   $("#settingsForm").oninput = e => {
     if (e.target.type === "file") return;
+    if (e.target.dataset.subs !== undefined) subsDraft[e.target.dataset.subs] = e.target.value;
+    if (e.target.name === "categories") renderSubsBox();
     if (["accent", "accent2", "theme"].includes(e.target.name)) markSwatch();
     touchSettings();
   };
@@ -636,6 +657,7 @@ async function start() {
     const t = e.target;
     if (t.dataset.variant !== undefined) variantValues[t.dataset.variant] = t.value;
     else if (["sizes", "colors", "perVariant"].includes(t.name)) renderVariants();
+    else if (t.name === "category") renderSubField();
   };
   $("#adminSearch").oninput = render;
   $("#exportOrders").onclick = exportOrders;
@@ -689,7 +711,7 @@ async function start() {
     if (Number.isNaN(oldPrice)) return toast("السعر قبل الخصم لازم يكون رقم");
     if (stock !== "" && !Number.isInteger(stock)) return toast("الكمية لازم تكون رقم صحيح");
     const p = {
-      id: editId || "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), name: f.name.value.trim(), category: f.category.value,
+      id: editId || "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), name: f.name.value.trim(), category: f.category.value, subcategory: f.subcategory.value,
       price, oldPrice, stock,
       sizes: split(f.sizes.value), colors: split(f.colors.value), variants, description: f.description.value.trim(), sizeChart: f.sizeChart.value.trim(),
       base: editBase, images: [...images], isNew: f.isNew.checked, soldOut: stock !== "" && stock <= 0, hidden: f.hidden.checked
