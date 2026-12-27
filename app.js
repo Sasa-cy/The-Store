@@ -602,6 +602,7 @@ async function checkout() {
   const needsProof = s.proof !== "off" && ["vodafone", "transfer", "deposit"].includes(c.payment);
   const depBox = dep ? `<p>ادفع العربون <b>${money(dep)}</b></p>${[["محفظة", s.depositWallet], ["إنستاباي", s.depositInsta]].filter(x => x[1]).map(([t, v]) => `<p>${t}</p><p class="pay-number" dir="auto">${esc(v)}</p>`).join("")}${/^https:\/\//i.test(s.depositLink) ? `<a class="button dark" href="${esc(s.depositLink)}" target="_blank" rel="noopener">ادفع العربون بالفيزا</a>` : ""}<p>والباقي <b>${money(order.total - dep)}</b> عند الاستلام</p>` : "";
   const transferBox = c.payment === "transfer" ? `<p>حوّل <b>${total}</b> على</p><p class="pay-number" dir="auto">${esc(s.transferInfo)}</p>` : "";
+  $("#toast").classList.remove("show");
   if (!direct) cart = [];
   buyNow = null;
   coupon = null;
@@ -612,6 +613,7 @@ async function checkout() {
     <h2>تم تسجيل طلبك</h2>
     ${order.no ? `<p>رقم طلبك: <b>${order.no}</b></p>` : ""}
     <p>الإجمالي: <b>${total}</b>${order.fee === null ? " + التوصيل" : ""}</p>
+    <ul>${order.items.map(x => `<li>${esc(x.name)} × ${x.qty}</li>`).join("")}</ul>
     ${payBox}${transferBox}${depBox}
     ${needsProof ? `<p>${s.holdHours === "0" ? "حوّل وابعت الصورة علشان نأكد طلبك." : `المنتجات محجوزة ليك ${s.holdHours === "1" ? "ساعة" : s.holdHours === "2" ? "ساعتين" : `${num(Number(s.holdHours))} ${Number(s.holdHours) <= 10 ? "ساعات" : "ساعة"}`}، حوّل وابعت الصورة قبلها.`}</p>` : ""}
     ${url ? `<p>${needsProof ? "بعد التحويل خد <b>سكرين شوت</b> وابعتها على واتساب من الزرار اللي تحت." : "ابعت التفاصيل على واتساب علشان التأكيد يبقى أسرع."}</p><a class="button${needsProof ? " full" : ""}" href="${esc(url)}" target="_blank" rel="noopener">${needsProof ? "ابعت السكرين على واتساب" : "إرسال على واتساب"}</a>` : "<p>هنتواصل معاك لتأكيد الطلب.</p>"}</div>`;
@@ -654,6 +656,7 @@ function goProduct(id) {
   if (history.state?.layer) history.replaceState({ layer: true }, "", url);
   else history.pushState({ layer: true }, "", url);
   openProduct(id);
+  $("#modal").querySelector(".modal-close")?.focus({ preventScroll: true });
 }
 function hideLayers() {
   if (!layerOpen()) return;

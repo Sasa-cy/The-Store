@@ -238,7 +238,7 @@ function statusMessage(o) {
 const NEXT = { new: ["confirmed", "✓ أكد الطلب"], confirmed: ["shipped", "🚚 ابعته للشحن"], shipped: ["done", "✅ اتسلّم"] };
 function renderOrders() {
   const day = new Date().toDateString(), todays = orders.filter(o => new Date(o.createdAt).toDateString() === day), today = todays.filter(o => ["confirmed", "shipped", "done"].includes(o.status)), pending = todays.filter(o => o.status === "new").length;
-  $("#today").textContent = `طلبات النهارده المؤكدة: ${num(today.length)} طلب · ${money(today.reduce((a, o) => a + o.total, 0))}${pending ? ` (ومستني التأكيد: ${num(pending)})` : ""}`;
+  $("#today").textContent = `طلبات النهارده المؤكدة: ${num(today.length)} طلب · ${money(today.reduce((a, o) => a + o.total - (o.fee || 0), 0))} من غير التوصيل${""}${pending ? ` (ومستني التأكيد: ${num(pending)})` : ""}`;
   /* الزبون المتكرر = استلم قبل كده. السجل بيفضل حتى بعد مسح الطلبات القديمة */
   const got = new Map();
   (custLog || []).filter(x => x.result === "done").forEach(x => got.set(x.order_id, x.mobile));
@@ -275,6 +275,9 @@ function renderOrders() {
   if (blocked?.length) $("#orders").insertAdjacentHTML("beforeend", `<details><summary>الأرقام المحظورة (${num(blocked.length)})</summary>${blocked.map(m => `<button class="button" data-unblock="${esc(m)}">فك حظر ${esc(m)}</button>`).join(" ")}</details>`);
   if (visible.length > shownOrders) $("#orders").insertAdjacentHTML("beforeend", `<button type="button" class="button full" data-more>عرض المزيد (${num(visible.length - shownOrders)} طلب)</button>`);
 }
+
+/* منع فتح اللوحة جوه صفحة تانية */
+if (window.top !== window.self) document.documentElement.replaceChildren();
 
 /* المسح التلقائي متوقف: الطلبات بتفضل محفوظة لحد ما صاحب المتجر يمسحها */
 const DAY = 864e5;
