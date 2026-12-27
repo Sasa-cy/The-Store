@@ -20,8 +20,8 @@
   <form class="login hidden" id="auth" novalidate>
     <h2 id="authTitle">دخول صاحب المتجر</h2>
     <p id="authHint"></p>
-    <input type="email" id="email" placeholder="الإيميل" autocomplete="username">
-    <input type="password" id="password" placeholder="كلمة السر" autocomplete="current-password">
+    <input type="email" id="email" placeholder="الإيميل" aria-label="الإيميل" autocomplete="username">
+    <input type="password" id="password" placeholder="كلمة السر" aria-label="كلمة السر" autocomplete="current-password">
     <button class="button dark full" id="authBtn">دخول</button>
     <button type="button" class="button full" id="forgot">نسيت كلمة السر؟</button>
   </form>
@@ -79,7 +79,7 @@
 
     <section data-section="orders" class="hidden">
       <div class="toolbar"><input id="orderSearch" type="search" placeholder="رقم الطلب أو الاسم أو الموبايل" aria-label="بحث في الطلبات"><button class="button" id="refreshOrders">تحديث</button></div>
-      <div class="today"><b id="today"></b><button type="button" class="button" id="exportOrders">تنزيل Excel</button></div>
+      <div class="today"><b id="today"></b><button type="button" class="button" id="exportOrders">تنزيل ملف Excel (CSV)</button></div>
       <div class="filters" id="orderFilters"></div>
       <div class="tidy hidden" id="purgeNote" role="status"></div>
       <div id="orders"></div>
@@ -191,13 +191,9 @@
         <h3>أكواد الخصم</h3>
         <label class="wide">سطر لكل كود: الكود=النسبة=آخر يوم=عدد المرات (آخر خانتين اختياري)<textarea name="coupons" rows="3" dir="ltr" placeholder="EID10=10=2027-03-31=50"></textarea></label>
         </fieldset>
-        <fieldset class="form" id="s-backup">
-        <h3>النسخة الاحتياطية</h3>
-        <p class="wide hint">بتنزّل ملف فيه المنتجات والطلبات والإعدادات. فيه بيانات الزبائن، فاحفظه في مكان أمان ومتبعتوش لحد. الصور مش جواه.</p>
-        <div class="wide"><button type="button" class="button" id="backup">تنزيل نسخة احتياطية</button></div>
-        </fieldset>
         <fieldset class="form" id="s-security">
         <h3>الأمان</h3>
+        <label class="wide">كلمة السر الحالية (لو هتغيرها)<input name="currentPassword" type="password" autocomplete="current-password"></label>
         <label class="wide">كلمة سر جديدة (اتركها فارغة لو مش هتغيرها)<input name="password" type="password" autocomplete="new-password"></label>
         </fieldset>
       </form>

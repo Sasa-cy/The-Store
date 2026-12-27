@@ -580,3 +580,7 @@ html[data-shape=round]{--radius:20px}html[data-shape=sharp]{--radius:2px}
 #subHome:empty,body:not(.home) #subHome,body.searching #subHome,body.failed #subHome{display:none}
 #subHome h3{text-align:center;margin:0 0 12px}
 #menuLinks a.sub-link{padding-inline-start:24px;font-size:.9em;opacity:.8}
+
+footer a{display:inline-flex;align-items:center;min-height:44px}
+.consent{position:fixed;inset:auto 12px 12px;z-index:999;background:#fff;color:#111;border:1px solid #ccc;border-radius:12px;padding:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.consent button{min-height:44px;padding:0 16px}

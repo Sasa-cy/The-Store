@@ -21,7 +21,7 @@ const DB = (() => {
       async trackOrder(n,m){return state.orders.find(o=>o.no===n&&o.customer.mobile===m)||null},
       async report(){const d=[...state.orders,...(state.archive||[])].filter(o=>o.status==="done"),q={};d.forEach(o=>o.items.forEach(i=>q[i.name]=(q[i.name]||0)+i.qty));return {periods:[{name:"كل الوقت",count:d.length,total:d.reduce((a,o)=>a+o.total-(o.fee||0),0)}],top:Object.entries(q).map(([name,qty])=>({name,qty}))}},
       async purgeStatus(){const p=state.purge||={last_at:null,last_count:0};return {last_at:p.last_at,last_count:p.last_count}},
-      async backup(){const {pass,...d}=state;return d},testNotify:no("الإشعار"),recover:no("استرجاع كلمة السر"),
+      testNotify:no("الإشعار"),recover:no("استرجاع كلمة السر"),
       async load(admin){return {status:{active:true},settings:normalizeSettings(state.settings),products:state.products.map(normalizeProduct).filter(p=>admin||!p.hidden)}},
       async hasAccount(){return !!state.pass},async isLoggedIn(){return sessionStorage.getItem("shop_session")===state.pass&&!!state.pass},
       async register(p){state.pass=await hash(p);sessionStorage.setItem("shop_session",state.pass)},
@@ -99,7 +99,7 @@ const DB = (() => {
       async isLoggedIn(){const t=await token();if(!t)return false;const ok=await send("/rest/v1/rpc/is_shop_admin",{method:"POST",body:{p_shop_id:await shopId()},token:t});if(ok!==true)write(null);return ok===true},
       async login(email,password){const s=await send("/auth/v1/token?grant_type=password",{method:"POST",body:{email,password}});const sid=await shopId();const ok=await send("/rest/v1/rpc/is_shop_admin",{method:"POST",body:{p_shop_id:sid},token:s.access_token});if(ok!==true)throw Error("الحساب غير مخصص لإدارة هذا المتجر");write(s)},
       async logout(){try{const t=await token();if(t)await send("/auth/v1/logout?scope=local",{method:"POST",token:t})}catch{}write(null)},
-      async changePassword(password){await owner("/auth/v1/user",{method:"PUT",body:{password}});await owner("/auth/v1/logout?scope=others",{method:"POST"}).catch(()=>{})},
+      async changePassword(password,current){const u=await owner("/auth/v1/user");try{await send("/auth/v1/token?grant_type=password",{method:"POST",body:{email:u.email,password:current||""}})}catch{throw new Error("كلمة السر الحالية غلط")}await owner("/auth/v1/user",{method:"PUT",body:{password}});await owner("/auth/v1/logout?scope=others",{method:"POST"}).catch(()=>{})},
       async saveSettings(v){const sid=await shopId(),old=await settings(),next={...v,logo:await upload(v.logo),heroImage:await upload(v.heroImage)};await must(owner("/rest/v1/settings",{method:"POST",body:{shop_id:sid,data:next},headers:{Prefer:"resolution=merge-duplicates,return=representation"}}));await removeImages([old.logo,old.heroImage].filter(x=>x!==next.logo&&x!==next.heroImage));return next},
       async saveProduct(p){const sid=await shopId(),{base,...q}=p,imgs=[];
         for(const x of p.images)imgs.push(await upload(x,true));
@@ -117,8 +117,6 @@ const DB = (() => {
       async addReview(pid,no,mobile,stars,comment){return send("/rest/v1/rpc/add_review",{method:"POST",body:{p_shop_slug:SLUG,p_product:pid,p_no:no,p_mobile:mobile,p_stars:stars,p_comment:comment}})},
       async listReviews(){const sid=await shopId();return owner("/rest/v1/reviews?shop_id=eq."+sid+"&select=id,product_id,name,stars,comment&order=created_at.desc&limit=200")},
       async deleteReview(id){const sid=await shopId();await must(owner("/rest/v1/reviews?shop_id=eq."+sid+"&id=eq."+encodeURIComponent(id),{method:"DELETE",headers:{Prefer:"return=representation"}}))},
-      async backup(){const sid=await shopId(),all=async(table,order)=>{const out=[];for(;;){const r=await owner(`/rest/v1/${table}?shop_id=eq.${sid}&select=*&order=${order}&limit=500&offset=${out.length}`);out.push(...r);if(r.length<500)return out}};
-        return {date:new Date().toISOString(),shop:SLUG,settings:await settings(),private:await this.getPrivate(),products:await all("products","id"),orders:await all("orders","id"),reviews:await all("reviews","id")}},
       async getPrivate(){const sid=await shopId(),r=await owner("/rest/v1/shop_private?shop_id=eq."+sid+"&select=*");return r[0]||{notify_phone:"",notify_key:"",coupons:""}},
       async savePrivate(v){const sid=await shopId();await must(owner("/rest/v1/shop_private",{method:"POST",body:{shop_id:sid,...v},headers:{Prefer:"resolution=merge-duplicates,return=representation"}}))},
       async testNotify(){return owner("/rest/v1/rpc/test_notify",{method:"POST",body:{p_shop_id:await shopId()}})},
@@ -135,6 +133,7 @@ const DB = (() => {
       async trackOrder(no,mobile){return send("/rest/v1/rpc/track_order",{method:"POST",body:{p_shop_slug:SLUG,p_no:no,p_mobile:mobile}})},
       async listBlocked(){return owner("/rest/v1/blocked_mobiles?shop_id=eq."+await shopId()+"&select=mobile&order=at.desc")},
       async setBlocked(mobile,on){const sid=await shopId();await must(owner("/rest/v1/blocked_mobiles"+(on?"":"?shop_id=eq."+sid+"&mobile=eq."+encodeURIComponent(mobile)),{method:on?"POST":"DELETE",body:on?{shop_id:sid,mobile}:undefined,headers:{Prefer:"return=representation"+(on?",resolution=merge-duplicates":"")}}))},
+      async removePush(endpoint){await owner("/rest/v1/push_subs?endpoint=eq."+encodeURIComponent(endpoint),{method:"DELETE"})},
       async savePush(sub){const sid=await shopId();await must(owner("/rest/v1/push_subs",{method:"POST",body:{shop_id:sid,endpoint:sub.endpoint,sub},headers:{Prefer:"return=representation,resolution=merge-duplicates"}}))},
       async customerLog(){const sid=await shopId();return every("/rest/v1/customer_log?shop_id=eq."+sid+"&select=order_id,mobile,name,result&order=at.desc,order_id.desc")},
       /* كل الطلبات المفتوحة دايمًا، والمنتهية (اتسلمت/اتلغت) أحدث closedLimit بس */

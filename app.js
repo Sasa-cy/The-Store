@@ -42,7 +42,16 @@ document.addEventListener("error", e => {
 let pixelsOn = false;
 const addScript = src => document.head.append(Object.assign(document.createElement("script"), { async: true, src }));
 function startPixels(s) {
-  if (pixelsOn) return;
+  if (pixelsOn || !(/^\d+$/.test(s.fbPixel) || /^[A-Z0-9]+$/i.test(s.ttPixel))) return;
+  let ok = null; try { ok = localStorage.getItem("ads_consent"); } catch {}
+  if (ok === "no") return;
+  if (ok !== "yes") {
+    if (document.querySelector(".consent")) return;
+    const box = document.createElement("div"); box.className = "consent";
+    box.innerHTML = '<span>بنستخدم أدوات قياس الإعلانات. موافق؟</span><button type="button" data-v="yes">موافق</button><button type="button" data-v="no">لا</button>';
+    box.onclick = e => { const v = e.target.dataset.v; if (!v) return; try { localStorage.setItem("ads_consent", v); } catch {} box.remove(); if (v === "yes") startPixels(s); };
+    document.body.append(box); return;
+  }
   pixelsOn = true;
   if (/^\d+$/.test(s.fbPixel)) {
     const f = window.fbq = function () { f.callMethod ? f.callMethod.apply(f, arguments) : f.queue.push(arguments); };
@@ -68,6 +77,10 @@ function applySettings() {
   applyBrand(s);
   renderPay();
   document.title = s.name || DEFAULT_NAME;
+  const about = s.heroText || `تسوّق من ${document.title} واطلب أونلاين`;
+  for (const [sel, text] of [['meta[name="description"]', about], ['meta[property="og:description"]', about], ['meta[property="og:title"]', document.title]]) {
+    const m = $(sel); if (m) m.content = text;
+  }
   $('meta[name="theme-color"]').content = getComputedStyle(document.documentElement).getPropertyValue("--paper").trim() || "#ffffff";
   $("#announcement").textContent = s.announcement;
   $("#announcement").classList.toggle("hidden", !s.announcement);
@@ -106,7 +119,7 @@ function applySettings() {
   $("#deliveryNote").textContent = freeRule(s) || "نأكد معك التفاصيل";
   $("#contact").classList.toggle("hidden", !waNumber(s.phone));
 
-  const privacy = "بنستخدم اسمك ورقمك وعنوانك علشان نوصّل طلبك ونتواصل معاك بخصوصه." + (s.fbPixel || s.ttPixel ? " وبنستخدم أدوات قياس الإعلانات من فيسبوك أو تيك توك." : "");
+  const privacy = "بنستخدم اسمك ورقمك وعنوانك علشان نوصّل طلبك ونتواصل معاك بخصوصه. وبنسجل عنوان الـ IP لمنع الطلبات الوهمية." + (s.fbPixel || s.ttPixel ? " وبنستخدم أدوات قياس الإعلانات من فيسبوك أو تيك توك." : "");
   const info = [["الشحن والتوصيل", s.shipTime], ["الاستبدال والاسترجاع", s.policy], ["الخصوصية", privacy],
     ["تواصل معنا", [s.phone, s.address, s.hours].filter(Boolean).join("\n")]].filter(x => x[1]);
   $("#info").innerHTML = info.map(([t, v]) => `<details><summary>${t}</summary><p>${esc(v)}</p></details>`).join("");

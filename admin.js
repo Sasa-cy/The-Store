@@ -218,7 +218,7 @@ function readPrivate() {
   if (tg_token && !/^\d+:[\w-]+$/.test(tg_token)) throw new Error("توكن تليجرام غير صحيح، انسخه كله من BotFather");
   if (tg_chat && !/^-?\d+$/.test(tg_chat)) throw new Error("رقم المحادثة أرقام بس");
   if (!tg_token !== !tg_chat) throw new Error("تليجرام محتاج التوكن ورقم المحادثة مع بعض");
-  /* لو telegram.sql لسه متشغلش، باقي الإعدادات تتحفظ عادي */
+  /* لو عمود تليجرام لسه مش موجود: ملف الهيكل لسه متشغلش، باقي الإعدادات تتحفظ عادي */
   if (tg_token || "tg_token" in (secret || {})) Object.assign(v, { tg_token, tg_chat });
   return v;
 }
@@ -256,7 +256,7 @@ async function saveSettingsForm() {
   if (secret) {
     const hidden = readPrivate();
     try { await DB.savePrivate(hidden); }
-    catch (e) { throw /tg_(token|chat)/.test(e.message) ? new Error("شغّل ملف telegram.sql في Supabase الأول") : e; }
+    catch (e) { throw /tg_(token|chat)/.test(e.message) ? new Error("شغّل ملف store-database-structure.sql في Supabase الأول") : e; }
     secret = hidden;
   }
   /* تغيير اسم قسم: ننقل منتجاته قبل حفظ الإعدادات، فلو النقل فشل مفيش حاجة تتغير */
@@ -265,7 +265,7 @@ async function saveSettingsForm() {
   if (moves.length && confirm(`غيّرت اسم قسم. تنقل المنتجات للاسم الجديد؟\n${lines}\n\n«إلغاء» = تحفظ من غير نقل`))
     await DB.renameSections(moves.map(({ count, ...m }) => m));
   await DB.saveSettings(next);
-  if (f.password.value) { await DB.changePassword(f.password.value); f.password.value = ""; }
+  if (f.password.value) { await DB.changePassword(f.password.value, f.currentPassword.value); f.password.value = f.currentPassword.value = ""; }
   settingsDirty = false;
 }
 
@@ -402,7 +402,7 @@ async function fetchOrders() {
 
 async function loadOrders(button) {
   await run(button, async () => {
-    /* قبل القراءة: لو ميعاد المسح جه بيتنفذ. null = ملف v51.sql لسه متشغلش */
+    /* قبل القراءة: لو ميعاد المسح جه بيتنفذ. null = ملف store-database-structure.sql لسه متشغلش */
     purge = await DB.purgeStatus().catch(e => e.status === 404 ? null : {});
     [, custLog] = await Promise.all([fetchOrders(), DB.customerLog().catch(() => null)]);
     /* null = ملف v54-antifake.sql لسه متشغلش */
@@ -550,9 +550,9 @@ async function logoColors() {
  
 }
 /* الإعدادات: قايمة منظمة، وكل قسم بيفتح لوحده */
-const GROUPS = [["متجرك", [["store", "🏪", "الاسم واللوجو والألوان"], ["home", "🖼️", "العنوان وصورة الغلاف"], ["ads", "📣", "شريط الإعلان"], ["contact", "📍", "السوشيال والمواعيد والعنوان"]]],
+const GROUPS = [["متجرك", [["store", "🏪", "الاسم واللوجو والألوان"], ["home", "🖼️", "العنوان وصورة الغلاف"], ["ads", "📣", "Facebook وTikTok Pixel"], ["contact", "📍", "السوشيال والمواعيد والعنوان"]]],
   ["البيع", [["pay", "💳", "فودافون كاش وفيزا وتحويل وعربون"], ["delivery", "🚚", "الأسعار والتوصيل المجاني"], ["coupons", "🏷️", "خصومات للزبائن"]]],
-  ["الحساب", [["notify", "🔔", "واتساب وتليجرام"], ["backup", "💾", "احفظ نسخة من بياناتك"], ["security", "🔑", "كلمة السر"]]]];
+  ["الحساب", [["notify", "🔔", "واتساب وتليجرام"], ["security", "🔑", "كلمة السر"]]]];
 function openSet(id) {
   $("#setMenu").classList.toggle("hidden", !!id);
   $("#setBack").classList.toggle("hidden", !id);
@@ -655,12 +655,16 @@ async function start() {
   const logout = async () => {
     if ((settingsDirty || formDirty) && !confirm("فيه تغييرات متحفظتش، تخرج؟")) return;
     settingsDirty = false; formDirty = false;
+    try {
+      const sub = await (await navigator.serviceWorker?.getRegistration())?.pushManager.getSubscription();
+      if (sub && DB.removePush) { await DB.removePush(sub.endpoint); await sub.unsubscribe(); }
+    } catch {}
     await DB.logout(); location.reload();
   };
   $("#logout").onclick = $("#welcomeLogout").onclick = logout;
   addEventListener("beforeunload", e => { if (settingsDirty || formDirty) e.preventDefault(); });
   $("#saveAll").onclick = async e => {
-    if (await apply(e.target, saveSettingsForm)) { fillSettings(); updateBar(); }
+    if (await apply(e.target, saveSettingsForm, "تم الحفظ ✅")) { fillSettings(); updateBar(); }
   };
   $("#discard").onclick = () => {
     settingsDirty = false;
@@ -694,12 +698,6 @@ async function start() {
     if (!confirm("حذف التقييم؟")) return;
     run(b, async () => { await DB.deleteReview(b.closest(".order").dataset.id); await loadReviews(); });
   };
-  $("#backup").onclick = e => run(e.target, async () => {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(await DB.backup(), null, 2)], { type: "application/json" }));
-    const a = document.createElement("a");
-    a.href = url; a.download = `backup-${new Date().toISOString().slice(0, 10)}.json`; a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  });
   $("#swatches").innerHTML = SWATCHES.map(c => `<button type="button" data-color="${c}" style="background:${c}" aria-label="${c}"></button>`).join("");
   $("#fromLogo").onclick = e => run(e.target, logoColors);
   $("#swatches").onclick = e => {
@@ -800,7 +798,7 @@ async function start() {
     if (!p.name) return toast("اكتب اسم المنتج");
     if (p.oldPrice && p.oldPrice <= p.price) return toast("السعر قبل الخصم لازم يكون أكبر من السعر");
     editId = p.id; /* لو النت قطع وجرّب تاني مايتعملش منتج مكرر */
-    if (await apply(e.submitter, () => DB.saveProduct({ ...p }).catch(async err => { if (err.current) await refreshStock(err.current); throw err; }))) {
+    if (await apply(e.submitter, () => DB.saveProduct({ ...p }).catch(async err => { if (err.current) await refreshStock(err.current); throw err; }), "تم الحفظ ✅")) {
       formDirty = false;
       $("#productForm").classList.add("hidden");
     }
@@ -837,7 +835,7 @@ async function start() {
     const b = e.target.closest("button");
     if (b) { orderFilter = b.dataset.status; shownOrders = 50; renderOrders(); }
   };
-  setInterval(pollOrders, 60000);
+  setInterval(pollOrders, 120000);
   $("#orders").addEventListener("click", e => {
     const b = e.target.closest("[data-next]");
     if (!b) return;
