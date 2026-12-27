@@ -578,10 +578,6 @@ async function checkout() {
   if (lastReq?.sig !== sig) lastReq = { sig, key: Date.now().toString(36) + Math.random().toString(36).slice(2, 10), t: Date.now() };
   writeStore(REQ_KEY, lastReq);
   c.req = lastReq.key;
-  if (CAPTCHA_KEY) {
-    if (!captchaToken) return toast("استنى التحقق «مش روبوت» يخلص ودوس تأكيد تاني");
-    c.captcha = captchaToken;
-  }
   let order;
   sending = true;
   $("#checkout").disabled = true;
@@ -591,7 +587,7 @@ async function checkout() {
     toast(e.rejected ? e.message : "تعذر إرسال الطلب، اتأكد من النت ودوس تأكيد تاني (مش هيتسجل مرتين)");
     if (e.rejected) await reload();
     return;
-  } finally { resetCaptcha(); sending = false; $("#checkout").disabled = false; $("#checkout").textContent = "تأكيد الطلب"; }
+  } finally { sending = false; $("#checkout").disabled = false; $("#checkout").textContent = "تأكيد الطلب"; }
 
   lastReq = null;
   writeStore(REQ_KEY, null);
@@ -623,22 +619,6 @@ async function checkout() {
   $("#modal").scrollTop = 0;
 }
 
-/* Cloudflare Turnstile: كل توكن بيتستخدم مرة واحدة */
-const CAPTCHA_KEY = window.STORE_CONFIG?.turnstileSiteKey || "";
-let captchaToken = "", captchaId = null;
-function resetCaptcha() { captchaToken = ""; if (captchaId !== null) window.turnstile.reset(captchaId); }
-if (CAPTCHA_KEY) {
-  const box = document.createElement("div");
-  $("#forgetMe").before(box);
-  window.onTurnstile = () => {
-    captchaId = window.turnstile.render(box, { sitekey: CAPTCHA_KEY, "response-field": false,
-      callback: t => captchaToken = t, "expired-callback": () => captchaToken = "", "error-callback": () => { captchaToken = ""; } });
-  };
-  const js = document.createElement("script");
-  js.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstile&render=explicit";
-  js.onerror = () => toast("تعذر تحميل التحقق، حدّث الصفحة");
-  document.head.append(js);
-}
 const clearError = () => { $$("#orderForm .bad").forEach(x => x.classList.remove("bad")); $$("#orderForm .field-error").forEach(x => x.remove()); };
 
 /* ---------- النوافذ (زر الرجوع في الموبايل بيقفلها) ---------- */

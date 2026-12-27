@@ -3,7 +3,7 @@ const PRIVATE = ["notify_phone", "notify_key", "coupons", "tg_token", "tg_chat"]
 let settingsDirty = false, saving = false, secret = null, formDirty = false, busyImages = 0;
 let shownOrders = 50, purge = null, onlyOut = false, orderFilter = "", ordersLoaded = false, wanted = [];
 const SWATCHES = ["#8a5a3b","#141312","#b23a48","#e0576b","#d9480f","#e8890c","#b08900","#2f7d4f","#0f766e","#0e7490","#1d4ed8","#4338ca","#7c3aed","#a21caf","#be185d","#475569"];
-let data, orders = [], images = [], custLog = null, editId = "", editBase = null, pictures = { logo: "", heroImage: "" };
+let data, orders = [], images = [], custLog = null, blocked = null, editId = "", editBase = null, pictures = { logo: "", heroImage: "" };
 const STATUS = { new: "جديد", confirmed: "تم التأكيد", shipped: "في الشحن", done: "تم التسليم" };
 const TEXT_FIELDS = ["name", "phone", "accent", "announcement", "heroTitle", "heroText", "delivery", "zones", "freeOver", "freeQty", "shipTime", "accent2", "facebook", "instagram", "tiktok", "hours", "address", "policy", "vodafoneCash", "cardLink", "transferInfo", "cod", "deposit", "depositWallet", "depositInsta", "depositLink", "theme", "shape", "eyebrow", "helpTitle", "helpText", "benefit", "proof", "holdHours", "fbPixel", "ttPixel"];
 const split = v => [...new Set(v.split(/[,،]/).map(x => x.trim()).filter(Boolean))];
@@ -253,6 +253,7 @@ function renderOrders() {
     <header><b>#${esc(o.no || "")} ${esc(o.customer.name)} <em>${STATUS[o.status] || (o.status === "cancelled" ? "ملغي" : "")}</em></b><span>${new Date(o.createdAt).toLocaleString("ar-EG-u-nu-latn", { dateStyle: "medium", timeStyle: "short" })}</span></header>
     <p><a class="phone" dir="ltr" href="tel:${esc(o.customer.mobile)}">${esc(o.customer.mobile)}</a></p><p>${esc([o.customer.gov, o.customer.address].filter(Boolean).join(" - "))}</p>
     ${o.status !== "cancelled" && before(o) ? `<p class="paid">⭐ زبون متكرر: استلم ${num(before(o))} قبل كده</p>` : ""}
+    ${blocked?.includes(o.customer.mobile) ? '<p class="held">🚫 الرقم ده محظور</p>' : o.status === "new" && o.customer.review ? `<p class="held">⚠️ مراجعة: ${esc(o.customer.review)}</p>` : ""}
     ${o.customer.notes ? `<p>ملاحظات: ${esc(o.customer.notes)}</p>` : ""}
     <ul>${o.items.map(x => `<li>${esc(x.name)} × ${num(x.qty)} ${[x.size, x.color].filter(Boolean).map(esc).join(" · ")}</li>`).join("")}</ul>
     ${purgeDate(o) ? `<p class="paid">هيتمسح يوم ${shortDate(purgeDate(o))}</p>` : ""}
@@ -267,9 +268,11 @@ function renderOrders() {
       <a class="button" href="tel:${esc(o.customer.mobile)}">اتصال</a>
       ${NEXT[o.status] ? `<button class="button dark next" data-next="${NEXT[o.status][0]}">${NEXT[o.status][1]}</button>` : ""}
       ${o.status === "shipped" ? '<button class="button danger" data-act="refuse">رفض الاستلام</button>' : ""}
+      ${blocked ? `<button class="button" data-act="block">${blocked.includes(o.customer.mobile) ? "فك الحظر" : "حظر الرقم"}</button>` : ""}
       <button class="button" data-act="print">طباعة الفاتورة</button>
       <button class="button danger" data-act="delete">حذف</button>
     </div></div>`).join("") || `<p class="empty">${orders.length ? "مفيش طلبات مطابقة." : "لسه مفيش طلبات."}</p>`;
+  if (blocked?.length) $("#orders").insertAdjacentHTML("beforeend", `<details><summary>الأرقام المحظورة (${num(blocked.length)})</summary>${blocked.map(m => `<button class="button" data-unblock="${esc(m)}">فك حظر ${esc(m)}</button>`).join(" ")}</details>`);
   if (visible.length > shownOrders) $("#orders").insertAdjacentHTML("beforeend", `<button type="button" class="button full" data-more>عرض المزيد (${num(visible.length - shownOrders)} طلب)</button>`);
 }
 
@@ -317,6 +320,8 @@ async function loadOrders(button) {
     /* قبل القراءة: لو ميعاد المسح جه بيتنفذ. null = ملف v51.sql لسه متشغلش */
     purge = await DB.purgeStatus().catch(e => e.status === 404 ? null : {});
     [orders, custLog] = await Promise.all([DB.listOrders(), DB.customerLog().catch(() => null)]);
+    /* null = ملف v54-antifake.sql لسه متشغلش */
+    blocked = await DB.listBlocked().then(r => r && r.map(x => x.mobile)).catch(() => null);
     ordersLoaded = true;
     renderOrders(); render();
   });
@@ -735,6 +740,12 @@ async function start() {
     const b = e.target.closest("button");
     if (!b) return;
     if ("more" in b.dataset) { shownOrders += 50; return renderOrders(); }
+    if (b.dataset.act === "block" || b.dataset.unblock) {
+      const mobile = b.dataset.unblock || orders.find(o => o.id === b.closest(".order").dataset.id).customer.mobile;
+      const on = !blocked.includes(mobile);
+      if (on && !confirm(`تحظر الرقم ${mobile}؟ مش هيقدر يطلب تاني.`)) return;
+      return run(b, async () => { await DB.setBlocked(mobile, on); await loadOrders(); toast(on ? "اتحظر الرقم" : "اتفك الحظر"); });
+    }
     if (b.dataset.act === "print") return printInvoice(orders.find(o => o.id === b.closest(".order").dataset.id));
     if (b.dataset.act === "refuse") {
       if (!confirm("الزبون رفض الاستلام؟ الطلب هيتلغى والكمية هترجع للمخزون.")) return;
