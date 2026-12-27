@@ -4,7 +4,7 @@ const $$ = (s, root = document) => [...root.querySelectorAll(s)];
 const DEFAULT_NAME = "متجرنا";
 
 const DEFAULT_SETTINGS = {
-  name: "", logo: "", phone: "", accent: "#8a5a3b",
+  name: "", logo: "", phone: "", accent: "#1f3a5f",
   announcement: "تسوّق مجموعتنا الجديدة — أناقة بسيطة لكل يوم",
   heroTitle: "البساطة هي عنوان الأناقة.",
   heroText: "قطع مختارة بعناية، بتفاصيل هادئة وجودة تليق بيومك.",

@@ -544,3 +544,17 @@ footer .info p,.shop footer .info p{color:inherit;opacity:.8}
 .size-chart td{border:1px solid var(--line);padding:6px 8px;text-align:center}
 #trackForm input{text-align:right}
 @media(max-width:760px){.cat-strip,.shop .cat-strip{grid-auto-columns:minmax(40%,1fr)}}
+
+/* توحيد التصميم: مقاس حواف واحد، ألوان هادية، من غير شريط سفلي */
+:root{--radius:12px}
+html[data-shape=round]{--radius:20px}html[data-shape=sharp]{--radius:2px}
+.shop .tabbar{display:none}
+.shop .wa-float{bottom:calc(16px + env(safe-area-inset-bottom))}
+.shop footer,html[data-theme] .shop footer{background:var(--soft);color:var(--ink);border-top:1px solid var(--line);padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+.shop footer :is(a,.brand),html[data-theme] .shop footer :is(a,.brand){color:var(--ink)}
+.shop :is(.button,#trackForm input,.filter-bar select){border-radius:var(--radius)}
+.shop .hero{background:var(--soft)}
+.shop .benefits div{background:none;border:0}
+.shop .benefits{border-block:1px solid var(--line)}
+.shop .track{padding-block:40px}
+@media(max-width:760px){.shop .header-row{gap:4px}.shop .product-grid{gap:12px}.shop .products-section{padding-top:28px}}

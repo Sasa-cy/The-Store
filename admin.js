@@ -442,8 +442,9 @@ function buildSettingsMenu() {
   if (!$("#setMenu")) $("#settingsForm").insertAdjacentHTML("beforebegin", '<nav id="setMenu"></nav><button type="button" class="button hidden" id="setBack">→ كل الإعدادات</button>');
   $("#setMenu").innerHTML = GROUPS.map(([name, rows]) => `<h4>${name}</h4><div>${rows.map(([id, icon, about]) =>
     `<button type="button" data-set="${id}"><i>${icon}</i><span><b>${$("#s-" + id + " h3").textContent}</b><small>${about}</small></span></button>`).join("")}</div>`).join("");
-  $("#setMenu").onclick = e => { const b = e.target.closest("[data-set]"); if (b) { openSet(b.dataset.set); scrollTo(0, 0); } };
-  $("#setBack").onclick = () => openSet("");
+  $("#setMenu").onclick = e => { const b = e.target.closest("[data-set]"); if (b) { history.pushState({ set: b.dataset.set }, ""); openSet(b.dataset.set); scrollTo(0, 0); } };
+  $("#setBack").onclick = () => history.state?.set ? history.back() : openSet("");
+  addEventListener("popstate", e => openSet(e.state?.set || ""));
   openSet("");
 }
 /* دليل البداية: بيختفي لما المتجر يكمل */
