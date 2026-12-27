@@ -15,10 +15,10 @@ const DB = (() => {
     const priv=()=>state.priv||{notify_phone:"",notify_key:"",coupons:""},no=m=>async()=>{throw Error(m+" مش متاح في وضع التجربة")};
     const hash=async t=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t)))].map(b=>b.toString(16).padStart(2,"0")).join("");
     const api={mode:"local",
-      async getPrivate(){return priv()},async savePrivate(v){state.priv=v},async listReviews(){return []},async listRequests(){return state.requests||[]},async deleteRequest(w){state.requests=(state.requests||[]).filter(x=>!(x.product_id===w.product_id&&x.want===w.want&&x.mobile===w.mobile))},async requestStock(product_id,want,mobile){(state.requests||=[]).unshift({product_id,want,mobile})},
+      async getPrivate(){return priv()},async customerLog(){return null},async savePrivate(v){state.priv=v},async listReviews(){return []},async listRequests(){return state.requests||[]},async deleteRequest(w){state.requests=(state.requests||[]).filter(x=>!(x.product_id===w.product_id&&x.want===w.want&&x.mobile===w.mobile))},async requestStock(product_id,want,mobile){(state.requests||=[]).unshift({product_id,want,mobile})},
       async checkCoupon(c){const l=priv().coupons.split("\n").map(x=>x.split("=").map(y=>y.trim())).find(x=>x[0]===c.toUpperCase());return l?Number(l[1]):null},
       async trackOrder(n,m){return state.orders.find(o=>o.no===n&&o.customer.mobile===m)||null},
-      async report(){const d=[...state.orders,...(state.archive||[])].filter(o=>["confirmed","shipped","done"].includes(o.status)),q={};d.forEach(o=>o.items.forEach(i=>q[i.name]=(q[i.name]||0)+i.qty));return {periods:[{name:"كل الوقت",count:d.length,total:d.reduce((a,o)=>a+o.total-(o.fee||0),0)}],top:Object.entries(q).map(([name,qty])=>({name,qty}))}},
+      async report(){const d=[...state.orders,...(state.archive||[])].filter(o=>o.status==="done"),q={};d.forEach(o=>o.items.forEach(i=>q[i.name]=(q[i.name]||0)+i.qty));return {periods:[{name:"كل الوقت",count:d.length,total:d.reduce((a,o)=>a+o.total-(o.fee||0),0)}],top:Object.entries(q).map(([name,qty])=>({name,qty}))}},
       async purgeStatus(){const now=Date.now(),p=state.purge||={last_at:null,last_count:0};
         for(const o of state.orders)if(o.status==="done")o.doneAt||=now;
         const gone=state.orders.filter(o=>o.status==="done"&&now>=o.doneAt+15*864e5);
@@ -123,6 +123,7 @@ const DB = (() => {
       async report(){return owner("/rest/v1/rpc/sales_report",{method:"POST",body:{p_shop_id:await shopId()}})},
       async checkCoupon(code){return send("/rest/v1/rpc/check_coupon",{method:"POST",body:{p_shop_slug:SLUG,p_code:code}})},
       async trackOrder(no,mobile){return send("/rest/v1/rpc/track_order",{method:"POST",body:{p_shop_slug:SLUG,p_no:no,p_mobile:mobile}})},
+      async customerLog(){const sid=await shopId();return owner("/rest/v1/customer_log?shop_id=eq."+sid+"&select=mobile,name,result&order=at.desc&limit=5000")},
       async listOrders(){const sid=await shopId(),r=[];for(;;){const page=await owner("/rest/v1/orders?shop_id=eq."+sid+"&select=*&order=created_at.desc,id.desc&limit=1000&offset="+r.length);if(!page.length)break;r.push(...page)}return r.map(x=>({id:x.id,no:x.order_no,createdAt:x.created_at,status:x.status,customer:x.customer,items:x.items,sub:Number(x.sub),fee:x.fee===null?null:Number(x.fee),total:Number(x.total),discount:Number(x.discount||0),coupon:x.coupon||"",stockHeld:x.stock_held,doneAt:x.done_at}))},
       async setOrderStatus(id,status){const sid=await shopId();await must(owner("/rest/v1/orders?shop_id=eq."+sid+"&id=eq."+encodeURIComponent(id),{method:"PATCH",body:{status},headers:{Prefer:"return=representation"}}))},
       async deleteOrder(id){const sid=await shopId();await must(owner("/rest/v1/orders?shop_id=eq."+sid+"&id=eq."+encodeURIComponent(id),{method:"DELETE",headers:{Prefer:"return=representation"}}))}

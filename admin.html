@@ -11,9 +11,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;700&family=Cairo:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="style.css?v=62">
-  <link rel="stylesheet" href="admin.css?v=62">
-  <script src="boot.js?v=62"></script>
+  <link rel="stylesheet" href="style.css?v=64">
+  <link rel="stylesheet" href="admin.css?v=64">
+  <script src="boot.js?v=64"></script>
 </head>
 <body class="panel">
   <form class="login hidden" id="auth" novalidate>
@@ -64,6 +64,7 @@
         <label>الألوان (افصل بفاصلة)<input name="colors" placeholder="أسود، أبيض"></label>
         <label class="check wide"><input type="checkbox" name="perVariant"> كمية مستقلة لكل مقاس ولون</label>
         <div id="variantGrid" class="variant-grid wide hidden"></div>
+        <label class="wide">جدول المقاسات (اختياري): سطر لكل صف، وافصل بفاصلة<textarea name="sizeChart" rows="4" maxlength="800" placeholder="المقاس، الصدر (سم)، الطول (سم)&#10;M، 100، 70&#10;L، 106، 72"></textarea></label>
         <label class="wide">الوصف<textarea name="description" rows="3" maxlength="1500"></textarea></label>
         <label class="wide">صور المنتج (اضغط ★ علشان تخلي الصورة رئيسية)<input id="images" type="file" accept="image/*" multiple></label>
         <div id="preview" class="preview wide"></div>
@@ -98,7 +99,7 @@
         <label>رقم واتساب لاستقبال الطلبات<input name="phone" type="tel" placeholder="01XXXXXXXXX" required></label>
         <label class="wide">اللوجو (اختياري)<input type="file" accept="image/*" data-image="logo"></label>
         <div class="preview wide" data-preview="logo"></div>
-        <div class="wide colors"><b>مجموعات ألوان جاهزة</b><div id="palettes" class="palettes"></div><button type="button" class="button" id="fromLogo">🎨 ألوان من اللوجو بتاعي</button></div>
+        <div class="wide colors"><button type="button" class="button" id="fromLogo">🎨 ألوان من اللوجو بتاعي</button></div>
         <label class="wide pick-color"><input name="accent2" type="color"><span>اللون التاني<small>للأسعار والعلامات</small></span></label>
         <div class="wide colors"><b>اللون الأساسي (للزراير)</b><div id="swatches"></div><label class="pick-color"><input name="accent" type="color"><span>لون من اختيارك<small>دوس على الدايرة</small></span><output id="accentHex" dir="ltr"></output></label></div>
         <div class="wide themes"><b>تصميم المتجر (لون الخلفية)</b><div><small>ألوان فاتحة</small><label><input type="radio" name="theme" value="classic"><i style="background:#ffffff;color:#1d1b19"><b></b><u></u><u></u><s></s></i><span>أبيض</span></label><label><input type="radio" name="theme" value="cream"><i style="background:#fbf6ec;color:#2b2118"><b></b><u></u><u></u><s></s></i><span>كريمي</span></label><label><input type="radio" name="theme" value="rose"><i style="background:#fde8ee;color:#3a1f2a"><b></b><u></u><u></u><s></s></i><span>وردي</span></label><label><input type="radio" name="theme" value="mint"><i style="background:#e3f4eb;color:#14302a"><b></b><u></u><u></u><s></s></i><span>أخضر هادي</span></label><label><input type="radio" name="theme" value="sky"><i style="background:#e4f1fd;color:#10263a"><b></b><u></u><u></u><s></s></i><span>سماوي</span></label><label><input type="radio" name="theme" value="lavender"><i style="background:#eee8fc;color:#261d42"><b></b><u></u><u></u><s></s></i><span>لافندر</span></label><label><input type="radio" name="theme" value="peach"><i style="background:#ffeade;color:#3f2116"><b></b><u></u><u></u><s></s></i><span>خوخي</span></label><label><input type="radio" name="theme" value="sand"><i style="background:#efe6d3;color:#332a17"><b></b><u></u><u></u><s></s></i><span>رملي</span></label><small>ألوان غامقة</small><label><input type="radio" name="theme" value="dark"><i style="background:#131315;color:#f2f0ec"><b></b><u></u><u></u><s></s></i><span>أسود</span></label><label><input type="radio" name="theme" value="navy"><i style="background:#0f172a;color:#eef2ff"><b></b><u></u><u></u><s></s></i><span>كحلي</span></label><label><input type="radio" name="theme" value="forest"><i style="background:#0f1f19;color:#ecf7f1"><b></b><u></u><u></u><s></s></i><span>زيتي غامق</span></label><label><input type="radio" name="theme" value="plum"><i style="background:#1c1228;color:#f5eefd"><b></b><u></u><u></u><s></s></i><span>بنفسجي غامق</span></label><label><input type="radio" name="theme" value="coffee"><i style="background:#1e1612;color:#f8eee6"><b></b><u></u><u></u><s></s></i><span>بني غامق</span></label><label><input type="radio" name="theme" value="wine"><i style="background:#230f16;color:#fdecef"><b></b><u></u><u></u><s></s></i><span>نبيتي</span></label></div></div>
@@ -155,14 +156,14 @@
         <label>رابط إنستجرام<input name="instagram" type="url" dir="ltr" placeholder="https://"></label>
         <label>رابط تيك توك<input name="tiktok" type="url" dir="ltr" placeholder="https://"></label>
         <label>مواعيد العمل<input name="hours"></label>
-        <label class="wide">مدة الشحن<input name="shipTime" maxlength="120" placeholder="مثلًا: من ٢ لـ ٥ أيام عمل"></label>
+        <label class="wide">مدة الشحن<input name="shipTime" maxlength="120" placeholder="مثلًا: من 2 لـ 5 أيام عمل"></label>
         <label class="wide">العنوان<input name="address"></label>
         <label class="wide">سياسة الاستبدال والاسترجاع<textarea name="policy" rows="3"></textarea></label>
         </fieldset>
         <fieldset class="form" id="s-notify">
         <h3>إشعار الطلبات (واتساب / تليجرام)</h3>
         <p class="wide tidy">لو الواتساب مش شغال أو البوت مليان، اعمل التليجرام. وتقدر تشغّل الاتنين مع بعض.</p>
-        <h4 class="wide">١) واتساب</h4>
+        <h4 class="wide">1) واتساب</h4>
         <ol class="wide steps">
           <li>افتح <a href="https://www.callmebot.com/blog/free-api-whatsapp-messages/" target="_blank" rel="noopener">صفحة CallMeBot</a> وخد رقم البوت الحالي واحفظه عندك.</li>
           <li>ابعتله على واتساب: <b dir="ltr">I allow callmebot to send me messages</b></li>
@@ -170,7 +171,7 @@
         </ol>
         <label>رقم الواتساب اللي يستقبل الإشعار<input name="notify_phone" type="tel" dir="ltr" placeholder="01XXXXXXXXX"></label>
         <label>مفتاح الإشعار (APIKEY)<input name="notify_key" dir="ltr" autocomplete="off"></label>
-        <h4 class="wide">٢) تليجرام</h4>
+        <h4 class="wide">2) تليجرام</h4>
         <ol class="wide steps">
           <li>افتح <a href="https://t.me/BotFather" target="_blank" rel="noopener">BotFather</a> وابعت <b dir="ltr">/newbot</b>، واختار اسم للبوت، وبعده يوزر آخره <b dir="ltr">bot</b>.</li>
           <li>انسخ التوكن اللي هيديهولك والصقه هنا.</li>
@@ -203,9 +204,9 @@
   <div class="savebar hidden" id="savebar"><span id="saveCount"></span><button class="button" id="discard">إلغاء</button><button class="button dark" id="saveAll">حفظ التغييرات</button></div>
   <div class="toast" id="toast" role="status"></div>
   <div id="invoice"></div>
-  <script src="config.js?v=62"></script>
-  <script src="common.js?v=62"></script>
-  <script src="db.js?v=62"></script>
-  <script src="admin.js?v=62"></script>
+  <script src="config.js?v=64"></script>
+  <script src="common.js?v=64"></script>
+  <script src="db.js?v=64"></script>
+  <script src="admin.js?v=64"></script>
 </body>
 </html>

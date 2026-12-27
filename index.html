@@ -14,8 +14,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;700&family=Cairo:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="style.css?v=58">
-  <script src="boot.js?v=58"></script>
+  <link rel="stylesheet" href="style.css?v=64">
+  <script src="boot.js?v=64"></script>
 </head>
 <body class="shop home">
   <a class="skip" href="#products">انتقل للمنتجات</a>
@@ -32,7 +32,7 @@
       <div class="head-actions">
         <button class="icon-btn fav-toggle desktop-only" id="favFilter" aria-label="المفضلة"><svg viewBox="0 0 24 24"><path d="M12 20s-8-4.9-8-10.8A4.4 4.4 0 0 1 12 6.7a4.4 4.4 0 0 1 8 2.5C20 15.100 12 20 12 20z"/></svg><b class="badge hidden" data-fav-count></b></button>
         <button class="icon-btn mobile-only" id="searchBtn" aria-label="بحث" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
-        <button class="icon-btn" id="cartOpen" aria-label="حقيبة المشتريات"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6zM9 10V7a3 3 0 0 1 6 0v3"/></svg><b class="badge hidden" id="cartCount">٠</b></button>
+        <button class="icon-btn" id="cartOpen" aria-label="حقيبة المشتريات"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6zM9 10V7a3 3 0 0 1 6 0v3"/></svg><b class="badge hidden" id="cartCount">0</b></button>
       </div>
     </div>
     <nav id="mainNav" aria-label="الأقسام"></nav>
@@ -79,7 +79,6 @@
       <div><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg><strong>طلب سهل وسريع</strong><span>وتأكيد على واتساب</span></div>
     </section>
 
-    <section class="info hidden" id="info"></section>
 
     <section class="track" id="track">
       <h2>تتبع طلبك</h2>
@@ -102,7 +101,8 @@
   <footer>
     <div class="foot-col"><span class="brand" data-store-name></span><div class="social" id="social"></div></div>
     <div class="foot-col"><h4>طرق الدفع</h4><div class="pay-chips" id="payChips"></div></div>
-    <div class="foot-col"><h4>خدمة العملاء</h4><a href="#track">تتبع طلبك</a><a href="#info">الشحن والاسترجاع والخصوصية</a><a href="#contact">تواصل معنا</a><a href="#home">لأعلى الصفحة ↑</a></div>
+    <div class="foot-col"><h4>خدمة العملاء</h4><a href="#track">تتبع طلبك</a><a href="#info">سياسات المتجر</a><a href="#contact">تواصل معنا</a><a href="#home">لأعلى الصفحة ↑</a></div>
+    <section class="info hidden" id="info"></section>
   </footer>
 
   <nav class="tabbar" aria-label="التنقل السريع">
@@ -161,9 +161,9 @@
   </div>
 
   <div class="toast" id="toast" role="status"></div>
-  <script src="config.js?v=58"></script>
-  <script src="common.js?v=58"></script>
-  <script src="db.js?v=58"></script>
-  <script src="app.js?v=58"></script>
+  <script src="config.js?v=64"></script>
+  <script src="common.js?v=64"></script>
+  <script src="db.js?v=64"></script>
+  <script src="app.js?v=64"></script>
 </body>
 </html>

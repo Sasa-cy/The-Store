@@ -25,7 +25,7 @@ function shrink(file, max, type = "image/webp", frame = false) {
       c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
       const g = c.getContext("2d");
       if (type !== "image/png") { g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); }
-      if (frame) { // مقاس موحد ٣:٤ بخلفية بيضا من غير قص
+      if (frame) { // مقاس موحد 3:4 بخلفية بيضا من غير قص
         const h = Math.round(Math.min(max, Math.max(img.height, img.width * 4 / 3)));
         c.height = h; c.width = Math.round(h * 3 / 4);
         const r = Math.min(c.width / img.width, c.height / img.height), w = img.width * r, t = img.height * r;
@@ -111,20 +111,20 @@ function readSettings() {
   next.zones = latinDigits(next.zones);
   next.vodafoneCash = latinDigits(next.vodafoneCash).replace(/[\s-]/g, "");
   next.deposit = latinDigits(next.deposit).replace(/[\s%٪]/g, "");
-  if (next.deposit && !/^[1-9]\d?$/.test(next.deposit)) throw new Error("العربون: اكتب نسبة من ١ لـ ٩٩");
+  if (next.deposit && !/^[1-9]\d?$/.test(next.deposit)) throw new Error("العربون: اكتب نسبة من 1 لـ 99");
   if (next.deposit) next.deposit += "%";
   next.freeQty = latinDigits(next.freeQty).trim();
   if (next.freeQty && !/^[1-9]\d{0,3}$/.test(next.freeQty)) throw new Error("عدد القطع لازم رقم صحيح");
   const over = Number(latinDigits(next.freeOver));
   if (over > 0 && over <= 20) throw new Error("خانة المبلغ بالجنيه. لو قصدك عدد قطع اكتبه في «عدد القطع»");
   next.depositWallet = latinDigits(next.depositWallet).replace(/[\s-]/g, "");
-  if (next.depositWallet && !/^01[0125]\d{8}$/.test(next.depositWallet)) throw new Error("رقم محفظة العربون لازم ١١ رقم");
+  if (next.depositWallet && !/^01[0125]\d{8}$/.test(next.depositWallet)) throw new Error("رقم محفظة العربون لازم 11 رقم");
   next.depositLink = next.depositLink.replace(/^https:/i, "https:");
   if (next.depositLink && !/^https:\/\/\S+$/.test(next.depositLink)) throw new Error("رابط فيزا العربون لازم يبدأ بـ https://");
   if (next.deposit && !next.depositWallet && !next.depositInsta && !next.depositLink) throw new Error("العربون محتاج محفظة أو إنستاباي أو رابط فيزا خاص بيه");
   if (!next.name) throw new Error("اكتب اسم المتجر");
-  if (!validPhone(next.phone)) throw new Error("رقم الواتساب غير صحيح (١١ رقم)");
-  if (next.vodafoneCash && !/^010\d{8}$/.test(next.vodafoneCash)) throw new Error("رقم فودافون كاش لازم ١١ رقم ويبدأ بـ 010");
+  if (!validPhone(next.phone)) throw new Error("رقم الواتساب غير صحيح (11 رقم)");
+  if (next.vodafoneCash && !/^010\d{8}$/.test(next.vodafoneCash)) throw new Error("رقم فودافون كاش لازم 11 رقم ويبدأ بـ 010");
   next.cardLink = next.cardLink.replace(/^https:/i, "https:");
   if (next.cardLink && !/^https:\/\/\S+$/.test(next.cardLink)) throw new Error("رابط الفيزا لازم يبدأ بـ https://");
   for (const k of ["delivery", "freeOver"]) {
@@ -136,7 +136,7 @@ function readSettings() {
   if (next.fbPixel && !/^\d{5,20}$/.test(next.fbPixel)) throw new Error("رقم Facebook Pixel أرقام بس");
   if (next.ttPixel && !/^[A-Z0-9]{10,30}$/i.test(next.ttPixel)) throw new Error("كود TikTok Pixel غير صحيح");
   if (!next.categories.length) throw new Error("اكتب قسم واحد على الأقل");
-  if (f.password.value && f.password.value.length < 8) throw new Error("كلمة السر ٨ حروف على الأقل");
+  if (f.password.value && f.password.value.length < 8) throw new Error("كلمة السر 8 حروف على الأقل");
   return next;
 }
 
@@ -158,8 +158,14 @@ function readPrivate() {
 async function loadReport() {
   await run(null, async () => {
     const r = await DB.report();
+    const log = await DB.customerLog().catch(() => null);
+    const rows = log || (await DB.listOrders()).filter(o => ["done", "cancelled"].includes(o.status)).map(o => ({ mobile: o.customer.mobile, name: o.customer.name, result: o.status === "done" ? "done" : "refused" }));
+    const people = {};
+    rows.forEach(x => { const c = people[x.mobile] ||= { name: x.name, mobile: x.mobile, done: 0, refused: 0 }; c[x.result]++; });
+    const shown = Object.values(people).filter(c => c.done > 1 || c.refused).sort((a, b) => b.refused - a.refused || b.done - a.done);
     $("#report").innerHTML = `<div class="stats report">${r.periods.map(p => `<div><b>${money(p.total)}</b><span>${p.name} · ${num(p.count)} طلب</span></div>`).join("")}</div>
-      <p class="hint">المبيعات من غير مصاريف التوصيل.</p><div class="note"><h3>الأكتر مبيعًا</h3>${r.top.map(t => `<p>${esc(t.name)} × ${num(t.qty)}</p>`).join("") || "<p>لسه مفيش مبيعات مؤكدة.</p>"}</div>`;
+      <p class="hint">المبيعات للطلبات اللي اتسلّمت بس، من غير مصاريف التوصيل.</p><div class="note"><h3>الأكتر مبيعًا</h3>${r.top.map(t => `<p>${esc(t.name)} × ${num(t.qty)}</p>`).join("") || "<p>لسه مفيش مبيعات مؤكدة.</p>"}</div>
+      <div class="note"><h3>الزباين</h3>${shown.map(c => `<p>${esc(c.name)} · <a dir="ltr" href="tel:${esc(c.mobile)}">${esc(c.mobile)}</a> · استلم ${num(c.done)}${c.refused ? ` · <b>رفض ${num(c.refused)}</b>` : ""}</p>`).join("") || "<p>لسه مفيش زبون اشترى أكتر من مرة أو رفض الاستلام.</p>"}${log ? "" : '<p class="hint">علشان السجل يفضل محفوظ حتى بعد مسح الطلبات، شغّل ملف customers.sql في Supabase.</p>'}</div>`;
   });
 }
 
@@ -167,7 +173,7 @@ async function loadReviews() {
   await run(null, async () => {
     const [list, requests] = await Promise.all([DB.listReviews(), DB.listRequests()]);
     const cards = list.map(r => `<div class="order" data-id="${esc(r.id)}">
-      <header><b>${esc(r.name)} · ${num(r.stars)} من ٥</b><span>${esc(data.products.find(p => p.id === r.product_id)?.name || "")}</span></header>
+      <header><b>${esc(r.name)} · ${num(r.stars)} من 5</b><span>${esc(data.products.find(p => p.id === r.product_id)?.name || "")}</span></header>
       <p>${esc(r.comment)}</p><button class="button">حذف</button></div>`).join("") || '<p class="empty">لسه مفيش تقييمات.</p>';
     wanted = requests;
     $("#reviewList").innerHTML = cards + ("<h3>مستنيين المنتج يتوفر</h3>" + (wanted.map((w, i) => `<p>${esc(data.products.find(p => p.id === w.product_id)?.name || "")} ${esc(w.want)} · <a href="https://wa.me/${waNumber(w.mobile)}" target="_blank" rel="noopener">${esc(w.mobile)}</a> <button type="button" class="button" data-w="${i}">تم، امسحه</button></p>`).join("") || "<p>مفيش طلبات.</p>"));
@@ -231,19 +237,19 @@ function statusMessage(o) {
 
 const NEXT = { new: ["confirmed", "✓ أكد الطلب"], confirmed: ["shipped", "🚚 ابعته للشحن"], shipped: ["done", "✅ اتسلّم"] };
 function renderOrders() {
-  const day = new Date().toDateString(), today = orders.filter(o => o.status !== "cancelled" && new Date(o.createdAt).toDateString() === day);
-  $("#today").textContent = `النهارده: ${num(today.length)} طلب · ${money(today.reduce((a, o) => a + o.total, 0))}`;
+  const day = new Date().toDateString(), todays = orders.filter(o => new Date(o.createdAt).toDateString() === day), today = todays.filter(o => ["confirmed", "shipped", "done"].includes(o.status)), pending = todays.filter(o => o.status === "new").length;
+  $("#today").textContent = `طلبات النهارده المؤكدة: ${num(today.length)} طلب · ${money(today.reduce((a, o) => a + o.total, 0))}${pending ? ` (ومستني التأكيد: ${num(pending)})` : ""}`;
   const times = {};
-  orders.forEach(o => times[o.customer.mobile] = (times[o.customer.mobile] || 0) + 1);
+  orders.filter(o => o.status !== "cancelled").forEach(o => times[o.customer.mobile] = (times[o.customer.mobile] || 0) + 1);
   renderPurge();
   const q = normalizeText($("#orderSearch").value);
   const visible = orders.filter(o => (!orderFilter || o.status === orderFilter) && (!q || normalizeText(`${o.no} ${o.customer.name} ${o.customer.mobile}`).includes(q)));
   $("#orderFilters").innerHTML = [["", "الكل"], ...Object.entries(STATUS)].map(([k, v]) =>
     `<button class="filter${k === orderFilter ? " active" : ""}" data-status="${k}">${v} (${num(k ? orders.filter(o => o.status === k).length : orders.length)})</button>`).join("");
   $("#orders").innerHTML = visible.slice(0, shownOrders).map(o => `<div class="order" data-id="${esc(o.id)}" data-status="${esc(o.status)}">
-    <header><b>#${esc(o.no || "")} ${esc(o.customer.name)} <em>${STATUS[o.status] || (o.status === "cancelled" ? "ملغي" : "")}</em></b><span>${new Date(o.createdAt).toLocaleString("ar-EG", { dateStyle: "medium", timeStyle: "short" })}</span></header>
+    <header><b>#${esc(o.no || "")} ${esc(o.customer.name)} <em>${STATUS[o.status] || (o.status === "cancelled" ? "ملغي" : "")}</em></b><span>${new Date(o.createdAt).toLocaleString("ar-EG-u-nu-latn", { dateStyle: "medium", timeStyle: "short" })}</span></header>
     <p><a class="phone" dir="ltr" href="tel:${esc(o.customer.mobile)}">${esc(o.customer.mobile)}</a></p><p>${esc([o.customer.gov, o.customer.address].filter(Boolean).join(" - "))}</p>
-    ${times[o.customer.mobile] > 1 ? `<p class="paid">⭐ زبون متكرر: ${num(times[o.customer.mobile])} طلبات</p>` : ""}
+    ${o.status !== "cancelled" && times[o.customer.mobile] > 1 ? `<p class="paid">⭐ زبون متكرر: ${num(times[o.customer.mobile])} طلبات</p>` : ""}
     ${o.customer.notes ? `<p>ملاحظات: ${esc(o.customer.notes)}</p>` : ""}
     <ul>${o.items.map(x => `<li>${esc(x.name)} × ${num(x.qty)} ${[x.size, x.color].filter(Boolean).map(esc).join(" · ")}</li>`).join("")}</ul>
     ${purgeDate(o) ? `<p class="paid">هيتمسح يوم ${shortDate(purgeDate(o))}</p>` : ""}
@@ -253,19 +259,20 @@ function renderOrders() {
     ${o.customer.payment === "cod" ? '<p class="paid">الدفع عند الاستلام</p>' : o.customer.payment === "deposit" ? `<p class="paid">عربون ${money(o.customer.deposit)} · الباقي ${money(o.total - o.customer.deposit)} · راجع صورة التحويل على واتساب</p>` : o.customer.payment === "vodafone" ? `<p class="paid">فودافون كاش من ${esc(o.customer.payFrom)} · راجع التحويل قبل التأكيد</p>` : o.customer.payment === "transfer" ? '<p class="paid">تحويل · راجع صورة التحويل على واتساب والفلوس قبل التأكيد</p>' : o.customer.payment === "card" ? '<p class="paid">فيزا · راجع الدفع في حساب شركة الدفع قبل التأكيد</p>' : ""}
     
     <div class="actions">
-      <select aria-label="حالة الطلب">${STATUS[o.status] ? "" : '<option selected disabled>ملغي (طلب قديم)</option>'}${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${k === o.status ? " selected" : ""}>${v}</option>`).join("")}</select>
+      <select aria-label="حالة الطلب">${STATUS[o.status] ? "" : '<option selected disabled>ملغي</option>'}${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${k === o.status ? " selected" : ""}>${v}</option>`).join("")}</select>
       <a class="button" href="https://wa.me/${waNumber(o.customer.mobile)}?text=${encodeURIComponent(statusMessage(o))}" target="_blank" rel="noopener">واتساب</a>
       <a class="button" href="tel:${esc(o.customer.mobile)}">اتصال</a>
       ${NEXT[o.status] ? `<button class="button dark next" data-next="${NEXT[o.status][0]}">${NEXT[o.status][1]}</button>` : ""}
+      ${o.status === "shipped" ? '<button class="button danger" data-act="refuse">رفض الاستلام</button>' : ""}
       <button class="button" data-act="print">طباعة الفاتورة</button>
       <button class="button danger" data-act="delete">حذف</button>
     </div></div>`).join("") || `<p class="empty">${orders.length ? "مفيش طلبات مطابقة." : "لسه مفيش طلبات."}</p>`;
   if (visible.length > shownOrders) $("#orders").insertAdjacentHTML("beforeend", `<button type="button" class="button full" data-more>عرض المزيد (${num(visible.length - shownOrders)} طلب)</button>`);
 }
 
-/* كل طلب مُسلّم بيفضل ١٥ يوم من تسليمه وبعدها بيتمسح، والتذكير بيظهر قبلها بـ ٣ أيام */
+/* كل طلب مُسلّم بيفضل 15 يوم من تسليمه وبعدها بيتمسح، والتذكير بيظهر قبلها بـ 3 أيام */
 const DAY = 864e5;
-const shortDate = v => new Date(v).toLocaleDateString("ar-EG", { day: "numeric", month: "long" });
+const shortDate = v => new Date(v).toLocaleDateString("ar-EG-u-nu-latn", { day: "numeric", month: "long" });
 function purgeDate(o) {
   return purge && o.status === "done" && o.doneAt ? new Date(o.doneAt).getTime() + 15 * DAY : 0;
 }
@@ -275,7 +282,7 @@ function renderPurge() {
     note = purge === null ? "<b>المسح التلقائي لسه مش متفعل.</b><span>شغّل ملف v51.sql في Supabase مرة واحدة.</span>"
       : "<span>تعذر تحميل بيانات المسح، دوس «تحديث».</span>";
   } else {
-    note = `<b>كل طلب «تم التسليم» بيفضل ١٥ يوم من تسليمه، ولو ممسحتوش بيتمسح تلقائي.</b>
+    note = `<b>كل طلب «تم التسليم» بيفضل 15 يوم من تسليمه، ولو ممسحتوش بيتمسح تلقائي.</b>
       <small>مبيعاته بتفضل في التقارير.${purge.last_at ? ` آخر مسح: ${shortDate(purge.last_at)} (${num(purge.last_count)} طلب).` : ""}</small>`;
     const soon = orders.filter(o => purgeDate(o) && purgeDate(o) - Date.now() <= 3 * DAY);
     if (soon.length) alert = `<b>⏰ تذكير: ${num(soon.length)} طلب مُسلّم هيتمسحوا ابتداءً من ${shortDate(Math.min(...soon.map(purgeDate)))}.</b><span>لو محتاج بياناتهم نزّلها دلوقتي.</span><button type="button" class="button" data-export>تنزيل Excel</button>`;
@@ -294,7 +301,7 @@ function printInvoice(o) {
   const sub = o.sub ?? o.items.reduce((a, x) => a + x.price * x.qty, 0);
   const row = (label, value) => `<p><span>${label}</span><b>${value}</b></p>`;
   $("#invoice").innerHTML = `<header><h1>${esc(s.name)}</h1><p dir="ltr">${esc(s.phone)}</p>${s.address ? `<p>${esc(s.address)}</p>` : ""}</header>
-    <h2>فاتورة طلب رقم ${esc(o.no)}</h2><p>${new Date(o.createdAt).toLocaleDateString("ar-EG", { dateStyle: "long" })}</p>
+    <h2>فاتورة طلب رقم ${esc(o.no)}</h2><p>${new Date(o.createdAt).toLocaleDateString("ar-EG-u-nu-latn", { dateStyle: "long" })}</p>
     <div class="to"><b>${esc(c.name)}</b><p dir="ltr">${esc(c.mobile)}</p><p>${esc([c.gov, c.address].filter(Boolean).join(" - "))}</p>${c.notes ? `<p>ملاحظات: ${esc(c.notes)}</p>` : ""}</div>
     <table><thead><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>
     ${o.items.map(x => `<tr><td>${esc(x.name)} <small>${[x.size, x.color].filter(Boolean).map(esc).join(" · ")}</small></td><td>${num(x.qty)}</td><td>${money(x.price)}</td><td>${money(x.price * x.qty)}</td></tr>`).join("")}</tbody></table>
@@ -364,7 +371,7 @@ function openForm(p) {
   f.elements.category.innerHTML = cats.map(c => `<option>${esc(c)}</option>`).join("");
   $("#formTitle").textContent = p ? "تعديل المنتج" : "منتج جديد";
   if (p) {
-    for (const k of ["name", "category", "price", "description"]) f.elements[k].value = p[k];
+    for (const k of ["name", "category", "price", "description", "sizeChart"]) f.elements[k].value = p[k];
     f.elements.oldPrice.value = p.oldPrice || "";
     f.elements.stock.value = p.stock;
     f.elements.sizes.value = p.sizes.join("، ");
@@ -392,9 +399,9 @@ function markSwatch() {
   const v = $("#settingsForm").elements.accent.value.toLowerCase();
   $("#accentHex").textContent = v.toUpperCase();
   $$("#swatches button").forEach(b => b.classList.toggle("on", b.dataset.color === v));
-  document.documentElement.style.setProperty("--accent", v);
+  const f = $("#settingsForm").elements;
+  applyBrand({ ...data.settings, theme: f.theme.value, accent: v, accent2: f.accent2.value });
 }
-const PALETTES = [["ملكي", "#141312", "#b08900"], ["كحلي وذهبي", "#1e2a4a", "#a87900"], ["أخضر أنيق", "#14503c", "#b5651d"], ["نبيتي", "#6d1f37", "#a0742c"], ["أزرق عصري", "#1d4ed8", "#d9480f"], ["بنفسجي", "#5b21b6", "#c2185b"], ["تركواز", "#0f6e74", "#c2410c"], ["بني دافي", "#5a3a29", "#8a6d1d"]];
 function setColors(one, two) {
   const f = $("#settingsForm").elements;
   f.accent.value = one; f.accent2.value = two;
@@ -416,7 +423,7 @@ async function logoColors() {
     found.set(key, [item[0] + r, item[1] + g, item[2] + b, item[3] + 1]);
   }
   const colors = [...found.values()].sort((a, b) => b[3] - a[3]).map(v => v.slice(0, 3).map(n => Math.round(n / v[3])));
-  if (!colors.length) throw new Error("اللوجو مفيهوش ألوان واضحة، اختار من المجموعات");
+  if (!colors.length) throw new Error("اللوجو مفيهوش ألوان واضحة، اختار لون بإيدك");
   const hex = v => "#" + v.map(n => Math.round(n).toString(16).padStart(2, "0")).join("");
   const first = colors[0], other = colors.find(v => v.reduce((t, n, i) => t + Math.abs(n - first[i]), 0) > 120);
   setColors(hex(first.map(n => n * .75)), hex(other || first));
@@ -482,7 +489,7 @@ async function start() {
   $("#email").classList.toggle("hidden", isLocal);
   if (!registered) {
     $("#authTitle").textContent = "إنشاء كلمة سر";
-    $("#authHint").textContent = "اختار كلمة سر للوحة التحكم (٨ حروف على الأقل).";
+    $("#authHint").textContent = "اختار كلمة سر للوحة التحكم (8 حروف على الأقل).";
     $("#authBtn").textContent = "إنشاء";
   }
   $("#auth").onsubmit = e => {
@@ -491,7 +498,7 @@ async function start() {
       const password = $("#password").value;
       if (await DB.hasAccount()) await DB.login($("#email").value.trim(), password);
       else {
-        if (password.length < 8) throw new Error("كلمة السر ٨ حروف على الأقل");
+        if (password.length < 8) throw new Error("كلمة السر 8 حروف على الأقل");
         await DB.register(password);
       }
       $("#password").value = "";
@@ -509,7 +516,7 @@ async function start() {
     toast("الرابط انتهى أو اتستخدم قبل كده، اطلب رابط جديد");
   }
   if (link.get("type") === "recovery") {
-    const password = prompt("اكتب كلمة السر الجديدة (٨ حروف على الأقل)");
+    const password = prompt("اكتب كلمة السر الجديدة (8 حروف على الأقل)");
     history.replaceState(null, "", location.pathname + location.search);
     if (password?.length >= 8) run(null, async () => { await DB.resetPassword(link.get("access_token"), password); toast("اتغيرت، سجّل الدخول"); });
     else if (password !== null) toast("كلمة السر قصيرة، اطلب رابط جديد");
@@ -517,7 +524,7 @@ async function start() {
   $("#welcome").onsubmit = e => {
     e.preventDefault();
     const f = e.target.elements;
-    if (!validPhone(f.phone.value)) return toast("رقم الواتساب غير صحيح (١١ رقم)");
+    if (!validPhone(f.phone.value)) return toast("رقم الواتساب غير صحيح (11 رقم)");
     if (!f.name.value.trim()) return toast("اكتب اسم المتجر");
     run(e.submitter, async () => {
       await DB.saveSettings({ ...data.settings, name: f.name.value.trim(), phone: f.phone.value.trim() });
@@ -574,8 +581,6 @@ async function start() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   $("#swatches").innerHTML = SWATCHES.map(c => `<button type="button" data-color="${c}" style="background:${c}" aria-label="${c}"></button>`).join("");
-  $("#palettes").innerHTML = PALETTES.map(([n, a, b], i) => `<button type="button" data-i="${i}"><i style="background:linear-gradient(135deg,${a} 60%,${b} 60%)"></i>${n}</button>`).join("");
-  $("#palettes").onclick = e => { const b = e.target.closest("button"); if (b) setColors(...PALETTES[b.dataset.i].slice(1)); };
   $("#fromLogo").onclick = e => run(e.target, logoColors);
   $("#swatches").onclick = e => {
     const b = e.target.closest("button");
@@ -585,7 +590,7 @@ async function start() {
   };
   $("#settingsForm").oninput = e => {
     if (e.target.type === "file") return;
-    if (e.target.name === "accent") markSwatch();
+    if (["accent", "accent2", "theme"].includes(e.target.name)) markSwatch();
     touchSettings();
   };
   $("#settingsForm").onsubmit = e => e.preventDefault();
@@ -668,7 +673,7 @@ async function start() {
     const p = {
       id: editId || "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), name: f.name.value.trim(), category: f.category.value,
       price, oldPrice, stock,
-      sizes: split(f.sizes.value), colors: split(f.colors.value), variants, description: f.description.value.trim(),
+      sizes: split(f.sizes.value), colors: split(f.colors.value), variants, description: f.description.value.trim(), sizeChart: f.sizeChart.value.trim(),
       base: editBase, images: [...images], isNew: f.isNew.checked, soldOut: stock !== "" && stock <= 0, hidden: f.hidden.checked
     };
     if (!p.name) return toast("اكتب اسم المنتج");
@@ -727,6 +732,11 @@ async function start() {
     if (!b) return;
     if ("more" in b.dataset) { shownOrders += 50; return renderOrders(); }
     if (b.dataset.act === "print") return printInvoice(orders.find(o => o.id === b.closest(".order").dataset.id));
+    if (b.dataset.act === "refuse") {
+      if (!confirm("الزبون رفض الاستلام؟ الطلب هيتلغى والكمية هترجع للمخزون.")) return;
+      const orderId = b.closest(".order").dataset.id;
+      return run(b, async () => { await DB.setOrderStatus(orderId, "cancelled"); data = await DB.load(true); await loadOrders(); toast("اتسجل إنه رفض الاستلام"); });
+    }
     if (b.dataset.act !== "delete") return;
     const id = b.closest(".order").dataset.id;
     const order = orders.find(o => o.id === id);

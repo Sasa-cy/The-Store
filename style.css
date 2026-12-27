@@ -534,3 +534,13 @@ body.home .section-heading{justify-content:center;margin-bottom:24px}
 .shop .info details{border-bottom:1px solid var(--line)}
 .shop .info summary{padding:16px 0;font-weight:700;cursor:pointer}
 .shop .info p{margin:0 0 16px;white-space:pre-line;color:var(--muted)}
+
+.benefits{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr}
+.benefits div.hidden{display:none}
+footer .info:not(.hidden),.shop footer .info:not(.hidden){grid-column:1/-1;display:block;max-width:none;margin:0;padding:0;background:none}
+footer .info p,.shop footer .info p{color:inherit;opacity:.8}
+.size-chart{margin:8px 0}.size-chart summary{cursor:pointer;font-weight:700}
+.size-chart div{overflow-x:auto}.size-chart table{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px}
+.size-chart td{border:1px solid var(--line);padding:6px 8px;text-align:center}
+#trackForm input{text-align:right}
+@media(max-width:760px){.cat-strip,.shop .cat-strip{grid-auto-columns:minmax(40%,1fr)}}

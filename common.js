@@ -15,7 +15,7 @@ const DEFAULT_SETTINGS = {
 };
 
 const esc = (s = "") => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const num = n => Number(n || 0).toLocaleString("ar-EG");
+const num = n => Number(n || 0).toLocaleString("en-US");
 const money = n => `${num(n)} ج.م`;
 
 /* تقبل صور مرفوعة (data) أو روابط https فقط */
@@ -56,10 +56,11 @@ const parseZones = text => Object.fromEntries(String(text || "").split("\n").map
 const list = v => Array.isArray(v) ? v.map(x => String(x).trim()).filter(Boolean) : [];
 
 function normalizeSettings(raw) {
-  const s = Object.assign({ eyebrow: "مجموعة الموسم الجديد", helpTitle: "محتاج مساعدة؟", helpText: "ابعت لنا على واتساب ونرد عليك.", benefit: "اختيارات متنوعة", proof: "on", holdHours: "6", fbPixel: "", ttPixel: "" }, DEFAULT_SETTINGS, raw);
+  const s = Object.assign({ eyebrow: "مجموعة الموسم الجديد", helpTitle: "محتاج مساعدة؟", helpText: "ابعت لنا على واتساب ونرد عليك.", benefit: "", proof: "on", holdHours: "6", fbPixel: "", ttPixel: "" }, DEFAULT_SETTINGS, raw);
   s.categories = list(s.categories);
   if (!s.categories.length) s.categories = [...DEFAULT_SETTINGS.categories];
   if (!/^#[0-9a-f]{6}$/i.test(s.accent)) s.accent = DEFAULT_SETTINGS.accent;
+  if (s.benefit === "اختيارات متنوعة") s.benefit = "";
   s.logo = safeImage(s.logo); s.heroImage = safeImage(s.heroImage);
   return s;
 }
@@ -74,7 +75,7 @@ const cleanVariants = v => Object.fromEntries(Object.entries(v && typeof v === "
 function normalizeProduct(p) {
   return {
     id: String(p.id).replace(/[^\w-]/g, ""), name: String(p.name || ""), price: Number(p.price) || 0, oldPrice: Number(p.oldPrice) || 0,
-    category: String(p.category || ""), sizes: list(p.sizes), colors: list(p.colors), variants: cleanVariants(p.variants), description: String(p.description || ""),
+    category: String(p.category || ""), sizes: list(p.sizes), colors: list(p.colors), variants: cleanVariants(p.variants), description: String(p.description || ""), sizeChart: String(p.sizeChart || ""),
     images: list(p.images).filter(safeImage), stock: p.stock === "" || p.stock == null ? "" : Math.max(0, Math.floor(Number(p.stock)) || 0), soldOut: !!p.soldOut || String(p.stock) === "0", isNew: !!p.isNew, hidden: !!p.hidden
   };
 }
@@ -82,13 +83,19 @@ function normalizeProduct(p) {
 function applyBrand(s) {
   // لون فاتح جدًا على خلفية فاتحة (أو غامق على غامقة) كان بيخفي الزراير
   const lum = h => [.2126, .7152, .0722].reduce((t, w, i) => { const v = parseInt(h.slice(1 + i * 2, 3 + i * 2), 16) / 255; return t + w * (v <= .04 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); }, 0);
-  const darkBg = ["dark", "navy", "forest", "plum", "coffee", "wine"].includes(s.theme);
-  let accent = s.accent;
-  if (darkBg ? lum(accent) < .06 : lum(accent) > .78) accent = darkBg ? "#f2f0ec" : "#141312";
+  const BG = { classic: "#ffffff", cream: "#fbf6ec", rose: "#fde8ee", mint: "#e3f4eb", sky: "#e4f1fd", lavender: "#eee8fc", peach: "#ffeade", sand: "#efe6d3", dark: "#131315", navy: "#0f172a", forest: "#0f1f19", plum: "#1c1228", coffee: "#1e1612", wine: "#230f16" };
+  const bg = lum(BG[s.theme] || BG.classic), darkBg = bg < .2;
+  const ratio = h => (Math.max(lum(h), bg) + .05) / (Math.min(lum(h), bg) + .05);
+  /* نفتّح أو نغمّق اللون لحد ما يبان على الخلفية */
+  const visible = h => {
+    let c = h;
+    for (let k = 1; k <= 10 && ratio(c) < 3; k++)
+      c = "#" + [1, 3, 5].map(i => { const v = parseInt(h.slice(i, i + 2), 16); return Math.round(v + ((darkBg ? 255 : 0) - v) * k / 10).toString(16).padStart(2, "0"); }).join("");
+    return c;
+  };
+  const accent = visible(s.accent);
   document.documentElement.style.setProperty("--accent", accent);
-  let second = /^#[0-9a-f]{6}$/i.test(s.accent2) ? s.accent2 : accent;
-  if (darkBg ? lum(second) < .12 : lum(second) > .5) second = accent;
-  document.documentElement.style.setProperty("--accent2", second);
+  document.documentElement.style.setProperty("--accent2", /^#[0-9a-f]{6}$/i.test(s.accent2) ? visible(s.accent2) : accent);
   document.documentElement.style.setProperty("--on-accent", lum(accent) > .36 ? "#141312" : "#ffffff");
   Object.assign(document.documentElement.dataset, { theme: s.theme, shape: s.shape });
   $$("[data-store-name]").forEach(el => {

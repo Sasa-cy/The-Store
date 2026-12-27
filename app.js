@@ -18,10 +18,10 @@ const picture = (p, lazy = true) => p.images[0] ? `<img src="${esc(thumbOf(p.ima
 const onSale = p => p.oldPrice > p.price;
 const discountOf = p => Math.round((1 - p.price / p.oldPrice) * 100);
 const priceHtml = p => `<b>${money(p.price)}</b>${onSale(p) ? ` <s>${money(p.oldPrice)}</s>` : ""}`;
-/* أقصى كمية مسموحة للمنتج الواحد: ١٠ أو المتاح في المخزون */
+/* أقصى كمية مسموحة للمنتج الواحد: 10 أو المتاح في المخزون */
 const stockOf = (p, size, color) => hasVariants(p) ? p.variants[variantKey(size, color)] || 0 : p.stock === "" ? 10 : p.stock;
 const maxQty = (p, size, color) => Math.min(10, stockOf(p, size, color));
-/* كام قطعة كمان ينفع تتضاف: حد ١٠ للمنتج كله + المتاح من المقاس واللون */
+/* كام قطعة كمان ينفع تتضاف: حد 10 للمنتج كله + المتاح من المقاس واللون */
 function roomFor(p, size, color, rows) {
   const same = rows.filter(x => x.id === p.id);
   const variant = same.filter(x => !hasVariants(p) || (x.size === size && x.color === color)).reduce((a, x) => a + x.qty, 0);
@@ -74,6 +74,7 @@ function applySettings() {
   $("#heroTitle").textContent = s.heroTitle;
   $(".eyebrow").textContent = s.eyebrow;
   $("#benefit").textContent = s.benefit;
+  $("#benefit").parentElement.classList.toggle("hidden", !s.benefit);
   $("#contact h2").textContent = s.helpTitle;
   $("#contact p").textContent = s.helpText;
   startPixels(s);
@@ -295,7 +296,7 @@ function addToCart(p, choice) {
   const same = cart.find(x => x.id === p.id && x.size === choice.size && x.color === choice.color);
   const add = Math.min(choice.qty, roomFor(p, choice.size, choice.color, cart));
   if (add <= 0) { toast(stockOf(p, choice.size, choice.color) ? "وصلت لأقصى كمية متاحة" : "المقاس أو اللون ده خلص"); return false; }
-  if (!same && cart.length >= 20) { toast("الحقيبة وصلت لأقصى عدد (٢٠ صنف)"); return false; }
+  if (!same && cart.length >= 20) { toast("الحقيبة وصلت لأقصى عدد (20 صنف)"); return false; }
   if (same) same.qty += add; else cart.push({ id: p.id, size: choice.size, color: choice.color, qty: add });
   renderCart();
   pixel("AddToCart", "AddToCart", p.price * add);
@@ -358,9 +359,9 @@ function openProduct(id) {
       <div class="detail-price">${priceHtml(p)}${onSale(p) ? ` <em>وفّرت ${money(p.oldPrice - p.price)}</em>` : ""}</div>
       ${p.soldOut ? '<p class="low">المنتج نفد حاليًا</p>' : ""}
       ${p.stock !== "" && p.stock > 0 && p.stock <= 3 ? `<p class="low">باقي ${num(p.stock)} بس في المخزون</p>` : ""}
-      ${choices("size", "المقاس", p.sizes)}${choices("color", "اللون", p.colors)}
+      ${choices("size", "المقاس", p.sizes)}${p.sizeChart ? `<details class="size-chart"><summary>جدول المقاسات</summary><div><table>${p.sizeChart.split("\n").filter(l => l.trim()).map(l => `<tr>${l.split(/[,،]/).map(c => `<td>${esc(c.trim())}</td>`).join("")}</tr>`).join("")}</table></div></details>` : ""}${choices("color", "اللون", p.colors)}
       <div class="label">الكمية</div>
-      <div class="stepper"><button data-step="-1" aria-label="أقل">−</button><strong id="qty">١</strong><button data-step="1" aria-label="أكتر">＋</button></div>
+      <div class="stepper"><button data-step="-1" aria-label="أقل">−</button><strong id="qty">1</strong><button data-step="1" aria-label="أكتر">＋</button></div>
       <div class="buy-bar">
         <button class="button dark" id="add">اشتري دلوقتي</button>
         <button class="button" id="toCart">أضف للحقيبة</button>
@@ -551,11 +552,11 @@ async function checkout() {
   };
   clearError();
   if (c.name.length < 2) return fail("name", "اكتب الاسم");
-  if (!/^01[0125]\d{8}$/.test(c.mobile)) return fail("mobile", "اكتب رقم موبايل صحيح (١١ رقم)");
+  if (!/^01[0125]\d{8}$/.test(c.mobile)) return fail("mobile", "اكتب رقم موبايل صحيح (11 رقم)");
   if (!c.gov) return fail("gov", "اختار المحافظة");
   if (c.address.length < 5) return fail("address", "اكتب العنوان بالتفصيل");
   c.payFrom = localMobile(c.payFrom) || c.mobile; // فاضي = نفس رقم الموبايل
-  if (c.payment === "vodafone" && !/^01[0125]\d{8}$/.test(c.payFrom)) return fail("payFrom", "رقم المحفظة لازم ١١ رقم، أو سيبه فاضي");
+  if (c.payment === "vodafone" && !/^01[0125]\d{8}$/.test(c.payFrom)) return fail("payFrom", "رقم المحفظة لازم 11 رقم، أو سيبه فاضي");
 
   c.coupon = latinDigits(c.coupon || "").toUpperCase();
   const direct = !!buyNow;
