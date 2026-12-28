@@ -12,9 +12,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;700&family=Cairo:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="style.css?v=80">
-  <link rel="stylesheet" href="admin.css?v=80">
-  <script src="boot.js?v=80"></script>
+  <link rel="stylesheet" href="style.css?v=82">
+  <link rel="stylesheet" href="admin.css?v=82">
+  <script src="boot.js?v=82"></script>
 </head>
 <body class="panel">
   <form class="login hidden" id="auth" novalidate>
@@ -35,9 +35,9 @@
     <button type="button" class="button full" id="welcomeLogout">خروج</button>
   </form>
 
-  <div id="app" class="hidden">
+  <div id="app" class="hidden" role="main">
     <header class="panel-head">
-      <span class="brand" data-store-name></span>
+      <h1 class="brand" data-store-name style="margin:0"></h1>
       <div><a class="button" href="index.html" id="openStore" target="_blank">فتح المتجر</a> <button class="button" id="copyLink">نسخ رابط الزبائن</button> <button class="button" id="logout">خروج</button></div>
     </header>
     <div class="demo hidden" id="subNotice" role="alert"></div>
@@ -95,7 +95,7 @@
 
     <section data-section="settings" class="hidden">
       <form id="settingsForm">
-        <p><button type="button" id="backupBtn">⬇️ تنزيل نسخة احتياطية</button></p>
+        <p><button type="button" class="button" id="backupBtn">⬇️ تنزيل نسخة احتياطية</button></p>
         <fieldset class="form" id="s-store">
         <h3>بيانات المتجر</h3>
         <label>اسم المتجر<input name="name" maxlength="40" required></label>
@@ -205,10 +205,10 @@
   <div class="savebar hidden" id="savebar"><span id="saveCount"></span><button class="button" id="discard">إلغاء</button><button class="button dark" id="saveAll">حفظ التغييرات</button></div>
   <div class="toast" id="toast" role="status"></div>
   <div id="invoice"></div>
-  <script src="config.js?v=80"></script>
-  <script src="common.js?v=80"></script>
-  <script src="db.js?v=80"></script>
-  <script src="admin.js?v=80"></script>
-  <script src="push.js?v=80"></script>
+  <script src="config.js?v=82"></script>
+  <script src="common.js?v=82"></script>
+  <script src="db.js?v=82"></script>
+  <script src="admin.js?v=82"></script>
+  <script src="push.js?v=82"></script>
 </body>
 </html>

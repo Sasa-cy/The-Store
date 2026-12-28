@@ -702,10 +702,13 @@ async function start() {
     toast("الرابط انتهى أو اتستخدم قبل كده، اطلب رابط جديد");
   }
   if (link.get("type") === "recovery") {
-    const password = prompt("اكتب كلمة السر الجديدة (8 حروف على الأقل)");
+    const d = document.body.appendChild(document.createElement("dialog"));
+    d.innerHTML = `<form method="dialog"><label>كلمة السر الجديدة (8 حروف على الأقل)<input type="password" minlength="8" required autocomplete="new-password"></label><button class="button" value="ok">حفظ</button> <button class="button" value="no" formnovalidate>إلغاء</button></form>`;
+    d.onclose = () => { const password = d.returnValue === "ok" ? d.querySelector("input").value : null; d.remove();
     history.replaceState(null, "", location.pathname + location.search);
     if (password?.length >= 8) run(null, async () => { await DB.resetPassword(link.get("access_token"), password); toast("اتغيرت، سجّل الدخول"); });
-    else if (password !== null) toast("كلمة السر قصيرة، اطلب رابط جديد");
+    else if (password !== null) toast("كلمة السر قصيرة، اطلب رابط جديد"); };
+    d.showModal();
   }
   $("#welcome").onsubmit = e => {
     e.preventDefault();
@@ -963,10 +966,12 @@ async function start() {
     if (b.dataset.act !== "delete") return;
     const id = b.closest(".order").dataset.id;
     const order = orders.find(o => o.id === id);
-    const back = order?.stockHeld && ["new", "confirmed"].includes(order.status);
-    const note = [order?.status === "done" ? "مبيعاته هتفضل في التقارير." : "", back ? "الكمية هترجع للمخزون." : order?.status === "shipped" ? "الكمية مش هترجع للمخزون لوحدها." : ""].filter(Boolean).join(" ");
+    let back = order?.stockHeld && ["new", "confirmed"].includes(order.status);
+    const note = [order?.status === "done" ? "مبيعاته هتفضل في التقارير." : "", back ? "الكمية هترجع للمخزون." : ""].filter(Boolean).join(" ");
     if (!confirm(`تمسح الطلب رقم ${order?.no || ""}؟ ${note}`)) return;
-    run(b, async () => { await DB.deleteOrder(id);
+    const giveBack = order?.status === "shipped" && order.stockHeld && confirm("ترجع الكمية للمخزون؟\nموافق: ترجع. إلغاء: يتمسح من غير ما ترجع.");
+  run(b, async () => { if (giveBack) { await DB.setOrderStatus(id, "confirmed"); back = true; }
+  await DB.deleteOrder(id);
       if (!remote() || !order || order.status === "done") { if (back) data = await DB.load(true); return loadOrders(); }
       orders = orders.filter(o => o !== order); recount(order);
       if (back) await syncStock([order]).catch(() => {});

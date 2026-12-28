@@ -270,3 +270,8 @@ body.panel .empty{padding:56px 20px;background:var(--card);border-width:1px}
 
 .today{flex-wrap:wrap}
 .today .button{flex:none;white-space:nowrap;min-height:44px}
+
+.panel a.phone{display:inline-block;min-height:44px;line-height:44px}
+
+.item.off{opacity:1;border-style:dashed}
+.item.off img{opacity:.55}

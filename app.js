@@ -119,7 +119,7 @@ function applySettings() {
   $("#deliveryNote").textContent = freeRule(s) || "نأكد معك التفاصيل";
   $("#contact").classList.toggle("hidden", !waNumber(s.phone));
 
-  const privacy = "بنستخدم اسمك ورقمك وعنوانك علشان نوصّل طلبك ونتواصل معاك بخصوصه. وبنسجل عنوان الـ IP لمنع الطلبات الوهمية." + (s.fbPixel || s.ttPixel ? " وبنستخدم أدوات قياس الإعلانات من فيسبوك أو تيك توك." : "");
+  const privacy = "بنستخدم اسمك ورقمك وعنوانك علشان نوصّل طلبك ونتواصل معاك بخصوصه. وبنسجل عنوان الـ IP لمنع الطلبات الوهمية، وبيتمسح بعد 7 أيام. بيانات الطلب بتفضل عند المتجر لحد ما تطلب مسحها." + (s.fbPixel || s.ttPixel ? " وبنستخدم أدوات قياس الإعلانات من فيسبوك أو تيك توك." : "");
   const info = [["الشحن والتوصيل", s.shipTime], ["الاستبدال والاسترجاع", s.policy], ["الخصوصية", privacy],
     ["تواصل معنا", [s.phone, s.address, s.hours].filter(Boolean).join("\n")]].filter(x => x[1]);
   $("#info").innerHTML = info.map(([t, v]) => `<details><summary>${t}</summary><p>${esc(v)}</p></details>`).join("");
@@ -618,6 +618,7 @@ async function checkout() {
     return;
   } finally { sending = false; $("#checkout").disabled = false; $("#checkout").textContent = "تأكيد الطلب"; }
 
+  writeStore(REQ_KEY + "_c", { ...readStore(REQ_KEY + "_c", {}), [order.no]: c.req });
   lastReq = null;
   writeStore(REQ_KEY, null);
   const s = data.settings, total = money(order.total);
@@ -657,7 +658,7 @@ const CANCELLED_NOTE = "لو كنت حوّلت فلوس، تواصل مع الم
 async function cancelByBuyer(button, no, mobile, after) {
   if (!confirm(`تلغي الطلب رقم ${no}؟ الإلغاء نهائي.`)) return;
   button.disabled = true;
-  try { await DB.cancelOrder(no, mobile); after(); toast("اتلغى الطلب"); reload(); }
+  try { await DB.cancelOrder(no, mobile, readStore(REQ_KEY + "_c", {})[no]); after(); toast("اتلغى الطلب"); reload(); }
   catch (e) { toast(e.message); button.disabled = false; }
 }
 
@@ -690,12 +691,14 @@ function swapLayer(sel) {
   history.replaceState({ layer: true }, "", pageUrl());
   showLayer(sel);
 }
+let sitemap;
 function goProduct(id) {
   const url = "#p=" + id;
   const item = data.products.find(x => x.id === id), shop = new URLSearchParams(location.search).get("shop");
   if (item && shop && !item.page) {
     const page = new URL(`s/${shop.toLowerCase()}/${id}.html`, location.href).href;
-    fetch(page, { method: "HEAD" }).then(r => { if (r.ok) item.page = page; }).catch(() => {});
+    sitemap ||= fetch("sitemap.xml").then(r => r.ok ? r.text() : "").catch(() => "");
+    sitemap.then(x => { if (x.includes(`/s/${shop.toLowerCase()}/${id}.html<`)) item.page = page; });
   }
   if (history.state?.layer) history.replaceState({ layer: true }, "", url);
   else history.pushState({ layer: true }, "", url);
@@ -864,7 +867,7 @@ function bind() {
     button.disabled = true;
     if (code) {
       try { const percent = await DB.checkCoupon(code); if (percent) coupon = { code, percent }; toast(percent ? `تم خصم ${num(percent)}٪` : "الكود غير صحيح"); }
-      catch { toast("تعذر التأكد من الكود"); }
+      catch (e) { toast(e.message.includes("محاولات") ? e.message : "تعذر التأكد من الكود"); }
     }
     button.disabled = false;
     renderCart();
