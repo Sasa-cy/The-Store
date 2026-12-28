@@ -504,7 +504,7 @@ async function pollOrders() {
 function previewImages() {
   $("#preview").innerHTML = images.map((src, i) => `<figure><img src="${esc(src)}" alt="">
     <button type="button" data-i="${i}" data-act="remove" aria-label="حذف الصورة">×</button>
-    <button type="button" class="star" data-i="${i}" data-act="main" aria-label="صورة رئيسية">★</button></figure>`).join("");
+    <button type="button" class="pick" data-i="${i}" data-act="main" aria-pressed="${i === 0}">رئيسية</button></figure>`).join("");
 }
 function previewPictures() {
   for (const k in pictures) $(`[data-preview="${k}"]`).innerHTML = pictures[k]

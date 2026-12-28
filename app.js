@@ -106,7 +106,7 @@ function applySettings() {
   const cats = ["الكل", ...s.categories, ...(data.products.some(onSale) ? [SALE] : [])];
   const catLink = c => `<a href="#products" data-cat="${esc(c)}" class="${c === SALE ? "sale" : ""}${c === category ? " active" : ""}">${esc(catName(c))}</a>`;
   $("#mainNav").innerHTML = cats.map(catLink).join("");
-  $("#menuLinks").innerHTML = cats.map(c => catLink(c) + subsIn(c).map(x => `<a href="#products" data-cat="${esc(c)}" data-sub="${esc(x)}" class="sub-link${c === category && x === sub ? " active" : ""}">${esc(x)}</a>`).join("")).join("") + `<hr><a href="#track">تتبع طلبك</a><a href="#contact">تواصل معنا</a>`;
+  $("#menuLinks").innerHTML = cats.map(c => catLink(c) + subsIn(c).map(x => `<a href="#products" data-cat="${esc(c)}" data-sub="${esc(x)}" class="sub-link${c === category && x === sub ? " active" : ""}">${esc(x)}</a>`).join("")).join("") + `<div class="menu-more"><a href="#track">📦 تتبع طلبك</a><a href="#contact">💬 تواصل معنا</a></div>`;
   $("#filters").innerHTML = cats.map(c => `<button class="filter${c === category ? " active" : ""}" data-cat="${esc(c)}">${c === "الكل" ? "الكل" : esc(catName(c))}</button>`).join("");
   /* مربعات الأقسام: بس الأقسام اللي فيها منتجات */
   const tiles = s.categories.filter(c => data.products.some(p => p.category === c));
@@ -115,7 +115,8 @@ function applySettings() {
     return `<a href="#products" data-cat="${esc(c)}"><span>${p ? `<img src="${esc(thumbOf(p.images[0]))}" alt="" loading="lazy">` : art(c)}</span><b>${esc(c)}</b></a>`;
   }).join("");
   $("#cats").classList.toggle("hidden", tiles.length < 2);
-  $("#subHome").innerHTML = s.categories.filter(c => subsIn(c).length).map(c => `<h3>${esc(c)}</h3><div class="sub-tiles">${subsIn(c).map(x => subTile(c, x)).join("")}</div>`).join("");
+  const filled = c => subsIn(c).filter(x => data.products.some(p => p.category === c && p.subcategory === x));
+  $("#subHome").innerHTML = s.categories.filter(c => filled(c).length).map(c => `<h3>${esc(c)}</h3><div class="sub-tiles">${filled(c).map(x => subTile(c, x)).join("")}</div>`).join("");
   $("#deliveryNote").textContent = freeRule(s) || "نأكد معك التفاصيل";
   $("#contact").classList.toggle("hidden", !waNumber(s.phone));
 

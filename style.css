@@ -587,3 +587,7 @@ footer a{display:inline-flex;align-items:center;min-height:44px}
 
 .detail-price em{background:#14532d;color:#fff;padding:2px 8px;border-radius:6px}
 #forgetMe{min-height:44px}
+
+#menuLinks .menu-more{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:22px}
+#menuLinks .menu-more a{display:flex;align-items:center;justify-content:center;gap:6px;padding:14px 6px;border:1px solid var(--accent);border-radius:14px;background:color-mix(in srgb,var(--accent) 12%,transparent);font-size:14px}
+#menuLinks a.sub-link{font-weight:500}
