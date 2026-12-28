@@ -884,7 +884,13 @@ async function start() {
     }
     /* base: علشان الكمية اللي اتباعت من ساعة فتح اللوحة ما ترجعش تاني */
     if (b.dataset.act === "hide") return apply(b, async () => { const saved = await DB.saveProduct({ ...p, hidden: !p.hidden, base: { stock: p.stock, soldOut: p.soldOut, variants: { ...p.variants } } }); if (remote()) return () => putProduct(saved); });
-    if (b.dataset.act === "link") return copyText(shopUrl() + "#p=" + p.id, "تم نسخ رابط المنتج");
+    if (b.dataset.act === "link") {
+      /* صفحة المنتج الثابتة (ليها صورة في واتساب) لو اتعملت، وإلا الرابط العادي */
+      const slug = (new URLSearchParams(location.search).get("shop") || "").toLowerCase();
+      const page = new URL(`s/${slug}/${p.id}.html`, location.href).href;
+      return fetch(page, { method: "HEAD" }).then(r => r.ok ? page : null, () => null)
+        .then(url => copyText(url || shopUrl() + "#p=" + p.id, "تم نسخ رابط المنتج"));
+    }
     if (!confirm(`حذف «${p.name}» نهائيًا؟`)) return;
     apply(b, async () => { await DB.deleteProduct(p); if (remote()) return () => { data.products = data.products.filter(x => x.id !== p.id); }; });
   };
