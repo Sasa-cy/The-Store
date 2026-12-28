@@ -507,7 +507,7 @@ async function pollOrders() {
 function previewImages() {
   $("#preview").innerHTML = images.map((src, i) => `<figure><img src="${esc(src)}" alt="">
     <button type="button" data-i="${i}" data-act="remove" aria-label="حذف الصورة">×</button>
-    <button type="button" class="main-pick" data-i="${i}" data-act="main" aria-pressed="${i === 0}">رئيسية</button></figure>`).join("");
+    <label class="check main-pick"><input type="checkbox" data-i="${i}" ${i === 0 ? "checked" : ""}> رئيسية</label></figure>`).join("");
 }
 function previewPictures() {
   for (const k in pictures) $(`[data-preview="${k}"]`).innerHTML = pictures[k]
@@ -836,7 +836,12 @@ async function start() {
     const b = e.target.closest("button");
     if (!b) return;
     const [src] = images.splice(Number(b.dataset.i), 1);
-    if (b.dataset.act === "main") images.unshift(src);
+    formDirty = true;
+    previewImages();
+  };
+  /* علامة «رئيسية»: الصورة المتعلّمة تبقى الأولى */
+  $("#preview").onchange = e => {
+    images.unshift(...images.splice(Number(e.target.dataset.i), 1));
     formDirty = true;
     previewImages();
   };
