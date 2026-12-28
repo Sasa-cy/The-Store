@@ -731,9 +731,14 @@ function fromUrl() {
 
 /* يجيب آخر تعديلات صاحب المتجر */
 let loadedAt = 0, loadError = "";
-async function reload() {
+async function reload(force) {
   let next;
-  try { next = await DB.load(false, true); } catch (e) { loadError = e.message; return false; }
+  try {
+    next = await DB.load(false, force); /* نسخة الجهاز لو عمرها أقل من 5 دقايق */
+    /* رابط منتج جديد مش في النسخة: هات آخر بيانات */
+    const id = !force && location.hash.startsWith("#p=") && location.hash.slice(3);
+    if (id && !next.products.some(p => p.id === id)) next = await DB.load(false, true);
+  } catch (e) { loadError = e.message; return false; }
   if (!loadedAt || JSON.stringify(next) !== JSON.stringify(data)) paint(next);
   loadedAt = Date.now();
   return true;

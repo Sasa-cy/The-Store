@@ -2,7 +2,7 @@
 const PRIVATE = ["notify_phone", "notify_key", "coupons", "tg_token", "tg_chat"];
 let settingsDirty = false, saving = false, secret = null, formDirty = false, busyImages = 0;
 const CLOSED_PAGE = 300;
-let closedLimit = CLOSED_PAGE, closedTotal = { done: 0, cancelled: 0 }, loadedAll = false;
+let closedLimit = CLOSED_PAGE, closedTotal = { done: 0, cancelled: 0 }, loadedAll = false, lastFull = 0;
 let shownOrders = 50, purge = null, onlyOut = false, orderFilter = "", ordersLoaded = false, wanted = [];
 const SWATCHES = ["#8a5a3b","#141312","#b23a48","#e0576b","#d9480f","#e8890c","#b08900","#2f7d4f","#0f766e","#0e7490","#1d4ed8","#4338ca","#7c3aed","#a21caf","#be185d","#475569"];
 let data, orders = [], images = [], custLog = null, blocked = null, editId = "", editBase = null, pictures = { logo: "", heroImage: "" };
@@ -283,14 +283,37 @@ async function saveSettingsForm() {
 }
 
 /* حفظ أو حذف فوري: اللوحة تتقفل لحظة علشان مفيش ضغطتين فوق بعض */
+/* تحديث محلي بدل إعادة تحميل كل حاجة من Supabase */
+const remote = () => DB.mode !== "local";
+const isClosed = s => s === "done" || s === "cancelled";
+const byDate = (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt);
+function putProduct(row) {
+  const p = normalizeProduct(row), i = data.products.findIndex(x => x.id === p.id);
+  if (i < 0) data.products.unshift(p); else data.products[i] = p;
+}
+async function syncStock(list) {
+  const ids = [...new Set(list.flatMap(o => o.items.map(x => x.id)))];
+  if (ids.length) (await DB.productsByIds(ids)).forEach(r => putProduct({ ...r.data, id: r.id }));
+}
+function recount(before, after) {
+  if (before && isClosed(before.status)) closedTotal[before.status]--;
+  if (after && isClosed(after.status)) closedTotal[after.status]++;
+}
+async function syncLog(id) {
+  if (!custLog) return;
+  const rows = await DB.customerRows(id).catch(() => null);
+  if (rows) custLog = [...rows, ...custLog.filter(x => x.order_id !== id)];
+}
+
 async function apply(button, task, message) {
   if (saving) return false;
   saving = true;
   $("#app").inert = true;
   $("#app").classList.add("busy");
-  const ok = await run(button, task);
+  let patch;
+  const ok = await run(button, async () => { patch = await task(); });
   if (ok) {
-    try { data = await DB.load(true); render(); if (message) toast(message); }
+    try { if (typeof patch === "function") patch(); else data = await DB.load(true); render(); if (message) toast(message); }
     catch { toast("اتحفظ، حدّث الصفحة علشان تشوف آخر البيانات"); }
   }
   saving = false;
@@ -420,7 +443,7 @@ async function loadOrders(button) {
     [, custLog] = await Promise.all([fetchOrders(), DB.customerLog().catch(() => null)]);
     /* null = ملف v54-antifake.sql لسه متشغلش */
     blocked = await DB.listBlocked().then(r => r && r.map(x => x.mobile)).catch(() => null);
-    ordersLoaded = true;
+    ordersLoaded = true; lastFull = Date.now();
     renderOrders(); render();
   });
 }
@@ -428,7 +451,16 @@ async function loadOrders(button) {
 /* يشوف الطلبات الجديدة كل دقيقة من غير ما يزعج صاحب المتجر */
 async function changeStatus(id, status) {
   const old = orders.find(o => String(o.id) === String(id));
-  await DB.setOrderStatus(id, status);
+  const next = await DB.setOrderStatus(id, status);
+  if (remote() && old) {
+    /* طلب واحد للحالة، والمنتجات المتأثرة بس لو المخزون ممكن يتغير */
+    orders = orders.map(o => o === old ? next : o);
+    recount(old, next);
+    if (status === "cancelled" || old.status === "new" || old.status === "cancelled") await syncStock([next]).catch(() => {});
+    if (isClosed(status) || isClosed(old.status)) await syncLog(next.id);
+    renderOrders(); render();
+    return;
+  }
   /* المنتجات بتتحمل تاني بس لو المخزون اتغير */
   if (status === "cancelled" || !old || (old.status === "new" && old.customer.noHold)) data = await DB.load(true);
   await fetchOrders();
@@ -441,11 +473,21 @@ async function pollOrders() {
   try {
     /* طلب ميعاد مسحه جه واللوحة مفتوحة: حدّث القايمة علشان مايفضلش ظاهر */
     if (orders.some(o => purgeDate(o) && purgeDate(o) <= Date.now())) return await loadOrders();
-    if (DB.latestOrder) {
-      const [last] = await DB.latestOrder();
-      /* مفيش طلب جديد، ومفيش طلب مستني اتلغى من الزبون: مانحمّلش القايمة كلها */
-      const waiting = orders.filter(o => o.status === "new").length;
-      if ((!last || orders.some(o => o.id === last.id)) && (!waiting || await DB.countNew() === waiting)) return;
+    if (remote()) {
+      const ids = await DB.newIds(), mine = orders.filter(o => o.status === "new").map(o => o.id);
+      const fresh = ids.filter(x => !mine.includes(x)), left = mine.filter(x => !ids.includes(x));
+      if (!fresh.length && !left.length) return false;
+      const rows = await DB.ordersById([...fresh, ...left]);
+      orders.filter(o => left.includes(o.id)).forEach(o => recount(o, rows.find(r => r.id === o.id)));
+      orders = [...rows, ...orders.filter(o => !fresh.includes(o.id) && !left.includes(o.id))].sort(byDate);
+      const cancelled = rows.filter(o => left.includes(o.id) && o.status === "cancelled");
+      await syncStock(cancelled).catch(() => {});
+      for (const o of cancelled) await syncLog(o.id);
+      renderOrders(); render();
+      const gone = cancelled.filter(o => o.customer.cancelledBy === "customer").length;
+      if (gone) toast(`❌ الزبون لغى ${num(gone)} طلب`);
+      if (fresh.length) toast(`🔔 وصلك ${num(fresh.length)} طلب جديد`);
+      return true;
     }
     const before = orders, known = new Set(before.map(o => o.id));
     if (!await fetchOrders()) return;
@@ -747,7 +789,7 @@ async function start() {
     $$("[data-section]").forEach(s => s.classList.toggle("hidden", s.dataset.section !== b.dataset.tab));
     updateBar();
     if (b.dataset.tab === "settings") openSet("");
-    if (b.dataset.tab === "orders") loadOrders();
+    if (b.dataset.tab === "orders") ordersLoaded && Date.now() - lastFull < 300000 ? pollOrders() : loadOrders();
     if (b.dataset.tab === "report") loadReport();
     if (b.dataset.tab === "reviews") loadReviews();
   });
@@ -821,7 +863,7 @@ async function start() {
     if (!p.name) return toast("اكتب اسم المنتج");
     if (p.oldPrice && p.oldPrice <= p.price) return toast("السعر قبل الخصم لازم يكون أكبر من السعر");
     editId = p.id; /* لو النت قطع وجرّب تاني مايتعملش منتج مكرر */
-    if (await apply(e.submitter, () => DB.saveProduct({ ...p }).catch(async err => { if (err.current) await refreshStock(err.current); throw err; }), "تم الحفظ ✅")) {
+    if (await apply(e.submitter, () => DB.saveProduct({ ...p }).then(saved => remote() ? () => putProduct(saved) : null).catch(async err => { if (err.current) await refreshStock(err.current); throw err; }), "تم الحفظ ✅")) {
       formDirty = false;
       $("#productForm").classList.add("hidden");
     }
@@ -841,10 +883,10 @@ async function start() {
       return;
     }
     /* base: علشان الكمية اللي اتباعت من ساعة فتح اللوحة ما ترجعش تاني */
-    if (b.dataset.act === "hide") return apply(b, () => DB.saveProduct({ ...p, hidden: !p.hidden, base: { stock: p.stock, soldOut: p.soldOut, variants: { ...p.variants } } }));
+    if (b.dataset.act === "hide") return apply(b, async () => { const saved = await DB.saveProduct({ ...p, hidden: !p.hidden, base: { stock: p.stock, soldOut: p.soldOut, variants: { ...p.variants } } }); if (remote()) return () => putProduct(saved); });
     if (b.dataset.act === "link") return copyText(shopUrl() + "#p=" + p.id, "تم نسخ رابط المنتج");
     if (!confirm(`حذف «${p.name}» نهائيًا؟`)) return;
-    apply(b, () => DB.deleteProduct(p));
+    apply(b, async () => { await DB.deleteProduct(p); if (remote()) return () => { data.products = data.products.filter(x => x.id !== p.id); }; });
   };
 
   $("#refreshOrders").onclick = e => loadOrders(e.target);
@@ -858,7 +900,22 @@ async function start() {
     const b = e.target.closest("button");
     if (b) { orderFilter = b.dataset.status; shownOrders = 50; renderOrders(); }
   };
-  setInterval(pollOrders, 120000);
+  /* فحص متدرّج: كل دقيقتين، ولو مفيش جديد يوصل لـ 8 دقايق. ويقف والصفحة مخفية */
+  let wait = 120000, lastPoll = Date.now(), timer;
+  const tick = async () => {
+    clearTimeout(timer);
+    if (!document.hidden) { lastPoll = Date.now(); wait = await pollOrders() ? 120000 : Math.min(wait * 2, 480000); }
+    timer = setTimeout(tick, wait);
+  };
+  timer = setTimeout(tick, wait);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - lastPoll > 60000) { wait = 120000; tick(); } });
+  $("#backupBtn").onclick = e => run(e.target, async () => {
+    if (!DB.backup) throw Error("النسخة الاحتياطية محتاجة قاعدة البيانات");
+    const file = new Blob([JSON.stringify(await DB.backup())], { type: "application/json" });
+    const url = URL.createObjectURL(file);
+    Object.assign(document.createElement("a"), { href: url, download: `backup-${new Date().toISOString().slice(0, 10)}.json` }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
   $("#orders").addEventListener("click", e => {
     const b = e.target.closest("[data-next]");
     if (!b) return;
@@ -884,7 +941,7 @@ async function start() {
       const mobile = b.dataset.unblock || orders.find(o => o.id === b.closest(".order").dataset.id).customer.mobile;
       const on = !blocked.includes(mobile);
       if (on && !confirm(`تحظر الرقم ${mobile}؟ مش هيقدر يطلب تاني.`)) return;
-      return run(b, async () => { await DB.setBlocked(mobile, on); await loadOrders(); toast(on ? "اتحظر الرقم" : "اتفك الحظر"); });
+      return run(b, async () => { await DB.setBlocked(mobile, on); if (blocked) blocked = on ? [...blocked, mobile] : blocked.filter(x => x !== mobile); renderOrders(); toast(on ? "اتحظر الرقم" : "اتفك الحظر"); });
     }
     if (b.dataset.act === "print") return printInvoice(orders.find(o => o.id === b.closest(".order").dataset.id));
     if (b.dataset.act === "cancel") {
@@ -903,7 +960,11 @@ async function start() {
     const back = order?.stockHeld && ["new", "confirmed"].includes(order.status);
     const note = [order?.status === "done" ? "مبيعاته هتفضل في التقارير." : "", back ? "الكمية هترجع للمخزون." : order?.status === "shipped" ? "الكمية مش هترجع للمخزون لوحدها." : ""].filter(Boolean).join(" ");
     if (!confirm(`تمسح الطلب رقم ${order?.no || ""}؟ ${note}`)) return;
-    run(b, async () => { await DB.deleteOrder(id); if (back) data = await DB.load(true); await loadOrders(); });
+    run(b, async () => { await DB.deleteOrder(id);
+      if (!remote() || !order || order.status === "done") { if (back) data = await DB.load(true); return loadOrders(); }
+      orders = orders.filter(o => o !== order); recount(order);
+      if (back) await syncStock([order]).catch(() => {});
+      renderOrders(); render(); });
   };
 
   $$("[data-image]").forEach(input => input.onchange = async () => {

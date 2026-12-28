@@ -71,9 +71,11 @@ const DB = (() => {
     /* Supabase بيرجّع 1000 صف بالكتير في المرة، فبنحمّل على دفعات لحد ما يخلصوا */
     async function every(path,limit=Infinity){const out=[];while(out.length<limit){const page=await owner(`${path}&limit=${Math.min(1000,limit-out.length)}&offset=${out.length}`);out.push(...page);if(page.length<1000)break}return out}
     /* لو صف جديد وصل بين دفعتين، ممكن صف يتكرر */
+    const toOrder=x=>({id:x.id,no:x.order_no,createdAt:x.created_at,status:x.status,customer:x.customer,items:x.items,sub:Number(x.sub),fee:x.fee===null?null:Number(x.fee),total:Number(x.total),discount:Number(x.discount||0),coupon:x.coupon||"",stockHeld:x.stock_held,doneAt:x.done_at});
+    const ordersUrl=async q=>"/rest/v1/orders?shop_id=eq."+await shopId()+q,list=a=>"("+a.map(encodeURIComponent).join(",")+")";
     const unique=rows=>[...new Map(rows.map(x=>[x.id,x])).values()];
     async function shop(){if(!SLUG)throw Error("رابط المتجر ناقص. أضف ?shop=اسم-المتجر");const id=await send("/rest/v1/rpc/shop_id_by_slug",{method:"POST",body:{p_slug:SLUG}});if(!id)throw Error("المتجر غير موجود");return {id}}
-    const CACHE="shop_cache:"+SLUG, TTL=600000; /* 10 دقايق */
+    const CACHE="shop_cache:"+SLUG, TTL=300000; /* 5 دقايق */
     const dropCache=()=>{try{localStorage.removeItem(CACHE)}catch{}};
     let SHOP=null;const shopId=async()=> (SHOP ||= await shop()).id;
     const prefix=async()=>`${URL_}/storage/v1/object/public/images/${await shopId()}/`;
@@ -101,7 +103,7 @@ const DB = (() => {
       async logout(){try{const t=await token();if(t)await send("/auth/v1/logout?scope=local",{method:"POST",token:t})}catch{}write(null)},
       async changePassword(password,current){const u=await owner("/auth/v1/user");try{await send("/auth/v1/token?grant_type=password",{method:"POST",body:{email:u.email,password:current||""}})}catch{throw new Error("كلمة السر الحالية غلط")}await owner("/auth/v1/user",{method:"PUT",body:{password}});await owner("/auth/v1/logout?scope=others",{method:"POST"}).catch(()=>{})},
       async saveSettings(v){const sid=await shopId(),old=await settings(),next={...v,logo:await upload(v.logo),heroImage:await upload(v.heroImage)};await must(owner("/rest/v1/settings",{method:"POST",body:{shop_id:sid,data:next},headers:{Prefer:"resolution=merge-duplicates,return=representation"}}));await removeImages([old.logo,old.heroImage].filter(x=>x!==next.logo&&x!==next.heroImage));return next},
-      async saveProduct(p){const sid=await shopId(),{base,...q}=p,imgs=[];
+      async saveProduct(p){dropCache();const sid=await shopId(),{base,...q}=p,imgs=[];
         for(const x of p.images)imgs.push(await upload(x,true));
         const n={...q,id:q.id||newId("p"),images:imgs},{id,...data}=n,fresh=imgs.filter((x,i)=>x!==p.images[i]);
         /* الدمج بيتعمل في قاعدة البيانات والمنتج مقفول، فمفيش طلب يقع بين القراءة والكتابة */
@@ -109,7 +111,7 @@ const DB = (() => {
         catch(e){if(e.status)await removeImages(fresh);if(e.status===404)throw Error("شغّل ملف fixes-2.sql في Supabase الأول");throw e}
         if(r.conflict){await removeImages(fresh);throw Object.assign(Error("الكمية اتغيرت وانت بتعدّل. حدّثنا الخانة بالرقم الحالي، راجعها ودوس حفظ"),{current:r.data})}
         await removeImages((r.oldImages||[]).filter(x=>!imgs.includes(x)));return {...r.data,id}},
-      async deleteProduct(p){const sid=await shopId();await must(owner("/rest/v1/products?shop_id=eq."+sid+"&id=eq."+encodeURIComponent(p.id),{method:"DELETE",headers:{Prefer:"return=representation"}}));await removeImages(p.images)},
+      async deleteProduct(p){dropCache();const sid=await shopId();await must(owner("/rest/v1/products?shop_id=eq."+sid+"&id=eq."+encodeURIComponent(p.id),{method:"DELETE",headers:{Prefer:"return=representation"}}));await removeImages(p.images)},
       async renameSections(moves){const sid=await shopId();try{await owner("/rest/v1/rpc/rename_sections",{method:"POST",body:{p_shop:sid,p_moves:moves}})}catch(e){if(e.status===404)throw Error("شغّل ملف fixes-4.sql في Supabase الأول");throw e}},
       async createOrder(items,customer){return send("/rest/v1/rpc/create_order",{method:"POST",body:{p_shop_slug:SLUG,p_items:items,p_customer:customer}}).then(r=>{if(r?.error)throw Object.assign(Error(r.error),{rejected:true});return r}).catch(e=>{if(e.status>=400&&e.status<500)e.rejected=true;throw e}).finally(dropCache)},
       async cancelOrder(no,mobile){let r;try{r=await send("/rest/v1/rpc/cancel_order",{method:"POST",body:{p_shop_slug:SLUG,p_no:no,p_mobile:mobile}})}catch(e){if(e.status===404)throw Error("الإلغاء لسه مش متاح، تواصل مع المتجر");throw e}if(r?.error)throw Error(r.error);dropCache()},
@@ -139,11 +141,16 @@ const DB = (() => {
       /* كل الطلبات المفتوحة دايمًا، والمنتهية (اتسلمت/اتلغت) أحدث closedLimit بس */
       async listOrders(closedLimit=Infinity){const base="/rest/v1/orders?shop_id=eq."+await shopId()+"&select=*&order=created_at.desc,id.desc&status=in.";
         const [open,closed]=await Promise.all([every(base+"(new,confirmed,shipped)"),every(base+"(done,cancelled)",closedLimit)]);
-        return unique([...open,...closed]).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)).map(x=>({id:x.id,no:x.order_no,createdAt:x.created_at,status:x.status,customer:x.customer,items:x.items,sub:Number(x.sub),fee:x.fee===null?null:Number(x.fee),total:Number(x.total),discount:Number(x.discount||0),coupon:x.coupon||"",stockHeld:x.stock_held,doneAt:x.done_at}))},
+        return unique([...open,...closed]).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)).map(toOrder)},
       async closedCounts(){const sid=await shopId(),one=status=>owner(`/rest/v1/orders?shop_id=eq.${sid}&status=eq.${status}&select=id&limit=1`,{headers:{Prefer:"count=exact"},count:true});
         const [done,cancelled]=await Promise.all([one("done"),one("cancelled")]);return {done,cancelled}},
-      async setOrderStatus(id,status){const sid=await shopId();await must(owner("/rest/v1/orders?shop_id=eq."+sid+"&id=eq."+encodeURIComponent(id),{method:"PATCH",body:{status},headers:{Prefer:"return=representation"}}))},
-      async deleteOrder(id){const sid=await shopId();await must(owner("/rest/v1/orders?shop_id=eq."+sid+"&id=eq."+encodeURIComponent(id),{method:"DELETE",headers:{Prefer:"return=representation"}}))}
+      async setOrderStatus(id,status){dropCache();const r=await must(owner(await ordersUrl("&id=eq."+encodeURIComponent(id)),{method:"PATCH",body:{status},headers:{Prefer:"return=representation"}}));return toOrder(r[0])},
+      async newIds(){return (await every(await ordersUrl("&status=eq.new&select=id&order=id"))).map(x=>x.id)},
+      async ordersById(ids){const out=[];for(let i=0;i<ids.length;i+=100)out.push(...await owner(await ordersUrl("&select=*&id=in."+list(ids.slice(i,i+100)))));return out.map(toOrder)},
+      async productsByIds(ids){return owner("/rest/v1/products?shop_id=eq."+await shopId()+"&select=id,data&id=in."+list(ids))},
+      async customerRows(id){return owner("/rest/v1/customer_log?shop_id=eq."+await shopId()+"&order_id=eq."+encodeURIComponent(id)+"&select=order_id,mobile,name,result")},
+      async backup(){try{return await owner("/rest/v1/rpc/backup_shop",{method:"POST",body:{p_shop:await shopId()}})}catch(e){if(e.status===404)throw Error("شغّل ملف fixes-7.sql في Supabase الأول");throw e}},
+      async deleteOrder(id){dropCache();const sid=await shopId();await must(owner("/rest/v1/orders?shop_id=eq."+sid+"&id=eq."+encodeURIComponent(id),{method:"DELETE",headers:{Prefer:"return=representation"}}))}
     };
   }
   return URL_&&KEY?(SLUG?remote():{mode:"remote",load:async()=>{throw Error("رابط المتجر ناقص: أضف ?shop=slug")},hasAccount:async()=>true,isLoggedIn:async()=>false,login:async()=>{throw Error("رابط المتجر ناقص: أضف ?shop=اسم-المحل")}}):local();
