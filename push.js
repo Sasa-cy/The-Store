@@ -6,7 +6,7 @@ document.getElementById("pushOn").onclick = async () => {
     if (await Notification.requestPermission() !== "granted") throw new Error("اسمح بالإشعارات من إعدادات المتصفح");
     await navigator.serviceWorker.register("sw.js" + location.search);
     const reg = await navigator.serviceWorker.ready;
-    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: "BOQ9KVAVd_GLENgrlpBsJ62Uk9F-KjDdPmpuN5lZ2wxzQpcqe8Z0H00U5m2gGEBBZI8RxMX7loc-cBeHuWypOog" });
+    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: "BA6i16fOpF3zE7zYoWdYeSjv4YLlzQOB2kR13gFOHJKAHqnDy-6mhdfnRPolZObCh0fosvbV1pMNAoLGHheAAVs" });
     await DB.savePush(sub.toJSON());
     toast("الإشعارات اتفعّلت على الموبايل ده ✅");
   } catch (e) { toast(e.message); }

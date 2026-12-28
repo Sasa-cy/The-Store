@@ -272,13 +272,15 @@ async function saveSettingsForm() {
   if (!secret && PRIVATE.some(k => f[k].value.trim())) throw new Error("أكواد الخصم والإشعارات متحملتش، حدّث الصفحة وجرّب تاني");
   if (secret) {
     const hidden = readPrivate();
+  /* كلمة السر الأول: لو الحالية غلط مفيش حاجة بتتحفظ */
+  if (f.password.value) { await DB.changePassword(f.password.value, f.currentPassword.value); f.password.value = f.currentPassword.value = ""; }
     try { await DB.savePrivate(hidden); }
     catch (e) { throw /tg_(token|chat)/.test(e.message) ? new Error("شغّل ملف store-database-structure.sql في Supabase الأول") : e; }
     secret = hidden;
   }
   if (move) await DB.renameSections(moves.map(({ count, ...m }) => m));
   await DB.saveSettings(next);
-  if (f.password.value) { await DB.changePassword(f.password.value, f.currentPassword.value); f.password.value = f.currentPassword.value = ""; }
+  
   settingsDirty = false;
 }
 
@@ -367,6 +369,7 @@ function renderOrders() {
     `<button class="filter${k === orderFilter ? " active" : ""}" data-status="${k}">${v} (${num(k ? countOf(k) : totalAll)})</button>`).join("");
   $("#orders").innerHTML = visible.slice(0, shownOrders).map(o => `<div class="order" data-id="${esc(o.id)}" data-status="${esc(o.status)}">
     <header><b>#${esc(o.no || "")} ${esc(o.customer.name)} <em>${STATUS[o.status] || ""}</em></b><span>${new Date(o.createdAt).toLocaleString("ar-EG-u-nu-latn", { dateStyle: "medium", timeStyle: "short" })}</span></header>
+    ${o.status === "new" && orders.filter(x => x.status === "new" && x.customer.mobile === o.customer.mobile).length > 2 ? `<p class="paid">⚠️ أكتر من طلبين من نفس الرقم، اتأكد قبل التأكيد</p>` : ""}
     <p><a class="phone" dir="ltr" href="tel:${esc(o.customer.mobile)}">${esc(o.customer.mobile)}</a></p><p>${esc([o.customer.gov, o.customer.address].filter(Boolean).join(" - "))}</p>
     ${o.status === "cancelled" && o.customer.cancelledBy === "customer" ? '<p class="held">❌ الزبون هو اللي لغى الطلب</p>' : ""}
     ${o.status !== "cancelled" && before(o) ? `<p class="paid">⭐ زبون متكرر: استلم ${num(before(o))} قبل كده</p>` : ""}
@@ -504,7 +507,7 @@ async function pollOrders() {
 function previewImages() {
   $("#preview").innerHTML = images.map((src, i) => `<figure><img src="${esc(src)}" alt="">
     <button type="button" data-i="${i}" data-act="remove" aria-label="حذف الصورة">×</button>
-    <button type="button" class="pick" data-i="${i}" data-act="main" aria-pressed="${i === 0}">رئيسية</button></figure>`).join("");
+    <button type="button" class="main-pick" data-i="${i}" data-act="main" aria-pressed="${i === 0}">رئيسية</button></figure>`).join("");
 }
 function previewPictures() {
   for (const k in pictures) $(`[data-preview="${k}"]`).innerHTML = pictures[k]
