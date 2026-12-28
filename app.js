@@ -424,7 +424,9 @@ function openProduct(id) {
     const z = document.createElement("div");
     z.className = "zoom";
     z.append(Object.assign(new Image(), { src: e.target.src, alt: p.name }));
-    z.onclick = () => z.remove();
+    z.onclick = () => { z.onclick = null; history.back(); };
+    /* خطوة رجوع للصورة لوحدها، فزر الرجوع يقفلها ويسيب المنتج مفتوح */
+    history.pushState({ layer: true, zoom: true }, "");
     document.body.append(z);
   };
   gallery.onscroll = () => {
@@ -770,7 +772,13 @@ function paint(next) {
 }
 
 function bind() {
-  addEventListener("popstate", () => $(".zoom")?.remove());
+  addEventListener("popstate", e => {
+    const z = $(".zoom");
+    z?.remove();
+    if (!z && history.state?.zoom) history.back(); /* زر "للأمام" على صورة اتقفلت */
+    else if (!z || !history.state?.layer) return;
+    e.stopImmediatePropagation(); /* ما نعيدش رسم المنتج فيضيع المقاس واللون */
+  });
   document.addEventListener("click", async e => {
     const n = e.target.closest(".pay-number");
     if (!n) return;
@@ -901,7 +909,7 @@ function bind() {
     if (!url) return toast("التواصل عبر واتساب غير متاح حاليًا");
     window.open(url, "_blank", "noopener");
   };
-  document.addEventListener("keydown", e => { if (e.key === "Escape" && layerOpen()) closeAll(); });
+  document.addEventListener("keydown", e => { if (e.key !== "Escape") return; if ($(".zoom")) history.back(); else if (layerOpen()) closeAll(); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden && !sending && Date.now() - loadedAt > 180000) reload(); });
   addEventListener("popstate", fromUrl);
   /* شريط الأقسام بيلزق تحت الهيدر مهما كان ارتفاعه */
