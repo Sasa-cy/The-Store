@@ -1,9 +1,17 @@
 // صفحة ثابتة لكل متجر ومنتج علشان البحث ومعاينة واتساب
 import fs from "node:fs";
 const cfg = fs.readFileSync("config.js", "utf8");
-const url = cfg.match(/https:\/\/[a-z0-9]+\.supabase\.co/)?.[0], key = cfg.match(/sb_publishable_[\w-]+|eyJ[\w.-]+/)?.[0];
+const pick = k => cfg.match(new RegExp(k + ': "([^"]+)"'))?.[1];
+const supa = pick("supabaseUrl"), url = supa ? `${supa.replace(/\/$/, "")}/rest/v1` : pick("dataApiUrl"), authUrl = pick("authUrl");
 const site = process.env.SITE.replace(/\/$/, "");
-if (!url || !key) throw new Error("config.js ناقص");
+if (!url || url.includes("XXX") || (supa ? !pick("supabaseKey") : !authUrl)) throw new Error("config.js ناقص");
+let headers;
+if (supa) headers = { apikey: pick("supabaseKey"), "Content-Type": "application/json" };
+else {
+  const auth = await fetch(`${authUrl}/token/anonymous`, { headers: { Origin: new URL(site).origin } });
+  if (!auth.ok) throw new Error(`token: ${auth.status} (اتأكد إن ${site} في Trusted domains)`);
+  headers = { Authorization: `Bearer ${(await auth.json()).token}`, "Content-Type": "application/json" };
+}
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const links = [];
 function page(path, title, about, image, target, ld) {
@@ -12,7 +20,7 @@ function page(path, title, about, image, target, ld) {
   links.push(full);
 }
 for (const slug of fs.readFileSync("shops.txt", "utf8").split("\n").map(s => s.trim()).filter(s => /^[a-z0-9-]+$/.test(s))) {
-  const res = await fetch(`${url}/rest/v1/rpc/shop_public`, { method: "POST", headers: { apikey: key, "Content-Type": "application/json" }, body: JSON.stringify({ p_slug: slug }) });
+  const res = await fetch(`${url}/rpc/shop_public`, { method: "POST", headers, body: JSON.stringify({ p_slug: slug }) });
   if (!res.ok) throw new Error(`${slug}: ${res.status}`);
   const shop = await res.json();
   if (!shop?.active) { fs.rmSync(`s/${slug}`, { recursive: true, force: true }); continue; }
