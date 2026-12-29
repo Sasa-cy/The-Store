@@ -41,8 +41,11 @@ document.addEventListener("error", e => {
 
 let pixelsOn = false;
 const addScript = src => document.head.append(Object.assign(document.createElement("script"), { async: true, src }));
+/* المتصفح اللي فيه جلسة تاجر مايحمّلش سكربتات خارجية: المتجر واللوحة على نفس النطاق */
+const merchantHere = () => { try { return Object.keys(localStorage).some(k => k.startsWith("sasa_auth_")); } catch { return false; } };
+globalThis.addEventListener?.("storage", e => { if (pixelsOn && e.newValue && e.key?.startsWith("sasa_auth_")) location.reload(); });
 function startPixels(s) {
-  if (pixelsOn || !(/^\d+$/.test(s.fbPixel) || /^[A-Z0-9]+$/i.test(s.ttPixel))) return;
+  if (pixelsOn || merchantHere() || !(/^\d+$/.test(s.fbPixel) || /^[A-Z0-9]+$/i.test(s.ttPixel))) return;
   let ok = null; try { ok = localStorage.getItem("ads_consent"); } catch {}
   if (ok === "no") return;
   if (ok !== "yes") {

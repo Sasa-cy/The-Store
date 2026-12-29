@@ -9,12 +9,13 @@
   <title>لوحة صاحب المتجر</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="data:,">
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self'; object-src 'none'; base-uri 'self'">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;700&family=Cairo:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="style.css?v=89">
-  <link rel="stylesheet" href="admin.css?v=89">
-  <script src="boot.js?v=89"></script>
+  <link rel="stylesheet" href="style.css?v=92">
+  <link rel="stylesheet" href="admin.css?v=92">
+  <script src="boot.js?v=92"></script>
 </head>
 <body class="panel">
   <form class="login hidden" id="auth" novalidate>
@@ -94,7 +95,7 @@
 
     <section data-section="settings" class="hidden">
       <form id="settingsForm">
-        <p><button type="button" class="button" id="backupBtn">⬇️ تنزيل نسخة احتياطية</button></p>
+        <p><button type="button" class="button" id="backupBtn">⬇️ تنزيل نسخة احتياطية</button> <button type="button" class="button" id="imagesBtn">🖼️ نسخة الصور</button> <button type="button" class="button" id="imagesRestoreBtn">⬆️ استرجاع الصور</button><input type="file" id="imagesFile" accept="application/json,.json" hidden></p>
         <fieldset class="form" id="s-store">
         <h3>بيانات المتجر</h3>
         <label>اسم المتجر<input name="name" maxlength="40" required></label>
@@ -139,7 +140,7 @@
         <label>إثبات التحويل (صورة)<select name="proof"><option value="on">اطلبها من الزبون</option><option value="off">من غير صورة</option></select></label>
         <label>مدة حجز المخزون (الدفع عند الاستلام بيتحجز 24 ساعة على الأقل)<select name="holdHours"><option value="0">من غير حجز (الخصم عند التأكيد)</option><option value="1">ساعة</option><option value="2">ساعتين</option><option value="6">6 ساعات</option><option value="12">12 ساعة</option><option value="24">24 ساعة</option><option value="48">48 ساعة</option></select></label>
         
-        <label>حجز المخزون لطلبات الدفع عند الاستلام<select name="codHold"><option value="">احجز</option><option value="off">من غير حجز (الخصم عند التأكيد)</option></select></label>
+        <label>حجز المخزون لطلبات الدفع عند الاستلام<select name="codHold"><option value="">احجز دايمًا (مايتباعش أكتر من الموجود)</option><option value="smart">حماية ذكية (الطلبات المشبوهة من غير حجز)</option><option value="off">من غير حجز (الخصم عند التأكيد)</option></select></label>
         <label>الدفع عند الاستلام<select name="cod"><option value="">مقفول (يشتغل لوحده لو مفيش طرق تانية)</option><option value="on">شغال</option></select></label>
         <label>رقم فودافون كاش<input name="vodafoneCash" type="tel" dir="ltr" placeholder="010XXXXXXXX"></label>
         <label>رابط الدفع بالفيزا<input name="cardLink" type="url" dir="ltr" placeholder="https://"></label>
@@ -204,10 +205,10 @@
   <div class="savebar hidden" id="savebar"><span id="saveCount"></span><button class="button" id="discard">إلغاء</button><button class="button dark" id="saveAll">حفظ التغييرات</button></div>
   <div class="toast" id="toast" role="status"></div>
   <div id="invoice"></div>
-  <script src="config.js?v=89"></script>
-  <script src="common.js?v=89"></script>
-  <script src="db.js?v=89"></script>
-  <script src="admin.js?v=89"></script>
-  <script src="push.js?v=89"></script>
+  <script src="config.js?v=92"></script>
+  <script src="common.js?v=92"></script>
+  <script src="db.js?v=92"></script>
+  <script src="admin.js?v=92"></script>
+  <script src="push.js?v=92"></script>
 </body>
 </html>

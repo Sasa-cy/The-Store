@@ -1,0 +1,2 @@
+# GitHub Pages: الملفات دي ماتتنشرش مع الموقع
+exclude: [tests, tools, shops.txt]

@@ -1,0 +1,5 @@
+# Cloudflare Pages: ملفات الاختبار والأدوات مابتتفتحش من الموقع
+/tests/* / 302
+/tools/* / 302
+/shops.txt / 302
+/_config.yml / 302

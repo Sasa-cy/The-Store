@@ -270,22 +270,18 @@ async function saveSettingsForm() {
   }
   /* لو الأكواد والإشعارات متحملتش، ما نقولش «تم الحفظ» وهي ما اتحفظتش */
   if (!secret && PRIVATE.some(k => f[k].value.trim())) throw new Error("أكواد الخصم والإشعارات متحملتش، حدّث الصفحة وجرّب تاني");
-  if (secret) {
-    const hidden = readPrivate();
-  /* كلمة السر الأول: لو الحالية غلط مفيش حاجة بتتحفظ */
-  if (f.password.value) { await DB.changePassword(f.password.value, f.currentPassword.value); f.password.value = f.currentPassword.value = ""; }
-    try { await DB.savePrivate(hidden); }
-    catch (e) { throw /tg_(token|chat)/.test(e.message) ? new Error("شغّل ملف store-database-structure.sql في Supabase الأول") : e; }
-    secret = hidden;
-  }
-  if (move) await DB.renameSections(moves.map(({ count, ...m }) => m));
-  await DB.saveSettings(next);
-  
+  const hidden = secret ? readPrivate() : null;
+  /* كلمة السر الأول: لو الحالية غلط مفيش حاجة بتتحفظ. وبتتغير حتى لو الأكواد متحملتش */
+  const changed = !!f.password.value;
+  if (changed) { await DB.changePassword(f.password.value, f.currentPassword.value); f.password.value = f.currentPassword.value = ""; }
+  try { await DB.saveSettings(next, hidden, move ? moves.map(({ count, ...m }) => m) : null); }
+  catch (e) { if (changed) throw new Error("كلمة السر اتغيرت، لكن باقي الإعدادات ماتحفظتش: " + e.message); throw e; }
+  if (hidden) secret = hidden;
   settingsDirty = false;
 }
 
 /* حفظ أو حذف فوري: اللوحة تتقفل لحظة علشان مفيش ضغطتين فوق بعض */
-/* تحديث محلي بدل إعادة تحميل كل حاجة من Supabase */
+/* تحديث محلي بدل إعادة تحميل كل حاجة من السيرفر */
 const remote = () => DB.mode !== "local";
 const isClosed = s => s === "done" || s === "cancelled";
 const byDate = (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt);
@@ -659,7 +655,10 @@ async function enter() {
   render();
   if (!settingsDirty) fillSettings();
   await loadOrders();
+  /* تذكير بالنسخة الاحتياطية: مفيش أي طلب للقاعدة */
+  try { if (secret && DB.backup && Date.now() - Number(localStorage.getItem(BACKUP_KEY())) > 7 * 86400000) toast("بقالك أكتر من أسبوع من غير نسخة احتياطية، نزّلها من الإعدادات"); } catch {}
 }
+const BACKUP_KEY = () => "backup_at:" + (new URLSearchParams(location.search).get("shop") || "");
 
 async function start() {
   const shopSlug = new URLSearchParams(location.search).get("shop") || "";
@@ -911,13 +910,48 @@ async function start() {
   };
   timer = setTimeout(tick, wait);
   document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - lastPoll > 60000) { wait = 120000; tick(); } });
-  $("#backupBtn").onclick = e => run(e.target, async () => {
-    if (!DB.backup) throw Error("النسخة الاحتياطية محتاجة قاعدة البيانات");
-    const file = new Blob([JSON.stringify(await DB.backup())], { type: "application/json" });
-    const url = URL.createObjectURL(file);
-    Object.assign(document.createElement("a"), { href: url, download: `backup-${new Date().toISOString().slice(0, 10)}.json` }).click();
+  const save = (parts, name) => {
+    const url = URL.createObjectURL(new Blob(parts, { type: "application/json" }));
+    Object.assign(document.createElement("a"), { href: url, download: `${name}-${new Date().toISOString().slice(0, 10)}.json` }).click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const needDb = () => { if (!DB.backup) throw Error("النسخة الاحتياطية محتاجة قاعدة البيانات"); };
+  $("#backupBtn").onclick = e => run(e.target, async () => {
+    needDb();
+    save([JSON.stringify(await DB.backup())], "backup");
+    try { localStorage.setItem(BACKUP_KEY(), Date.now()); } catch {}
   });
+  $("#imagesBtn").onclick = e => run(e.target, async () => {
+    needDb();
+    const names = await DB.imageNames();
+    if (!names.length) return toast("مفيش صور تتحفظ");
+    if (!confirm(`هيتم تنزيل ${num(names.length)} ملف صورة (بيستهلك من باقة التحميل). تكمّل؟`)) return;
+    const parts = ["{"];
+    let failed = 0;
+    for (const name of names) {
+      try {
+        const blob = await DB.getImage(name);
+        const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(blob); });
+        parts.push(`${parts.length > 1 ? "," : ""}${JSON.stringify(name)}:${JSON.stringify(data)}`);
+      } catch { failed++; }
+    }
+    if (parts.length === 1) throw Error("تعذر تنزيل الصور");
+    save([...parts, "}"], "images");
+    toast(failed ? `اتحفظت النسخة، وفيه ${num(failed)} صورة تعذر تنزيلها` : "اتحفظت نسخة الصور ✅");
+  });
+  $("#imagesFile").onchange = e => run($("#imagesRestoreBtn"), async () => {
+    needDb();
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    const files = {};
+    for (const [name, data] of Object.entries(JSON.parse(await file.text())))
+      if (/^data:image\/(jpeg|png|webp);base64,/.test(data)) files[name] = await (await fetch(data)).blob();
+    const r = await DB.restoreImages(files);
+    data = await DB.load(true); render(); fillSettings();
+    toast(`اترفع ${num(r.done)} ملف${r.failed ? `، وتعذر ${num(r.failed)}` : ""}`);
+  });
+  $("#imagesRestoreBtn").onclick = () => $("#imagesFile").click();
   $("#orders").addEventListener("click", e => {
     const b = e.target.closest("[data-next]");
     if (!b) return;
@@ -963,8 +997,7 @@ async function start() {
     const note = [order?.status === "done" ? "مبيعاته هتفضل في التقارير." : "", back ? "الكمية هترجع للمخزون." : ""].filter(Boolean).join(" ");
     if (!confirm(`تمسح الطلب رقم ${order?.no || ""}؟ ${note}`)) return;
     const giveBack = order?.status === "shipped" && order.stockHeld && confirm("ترجع الكمية للمخزون؟\nموافق: ترجع. إلغاء: يتمسح من غير ما ترجع.");
-  run(b, async () => { if (giveBack) { await DB.setOrderStatus(id, "confirmed"); back = true; }
-  await DB.deleteOrder(id);
+  run(b, async () => { await DB.deleteOrder(id, giveBack); if (giveBack) back = true;
       if (!remote() || !order || order.status === "done") { if (back) data = await DB.load(true); return loadOrders(); }
       orders = orders.filter(o => o !== order); recount(order);
       if (back) await syncStock([order]).catch(() => {});
