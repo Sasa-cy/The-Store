@@ -20,7 +20,6 @@ const DB = (() => {
       async checkCoupon(c){const l=priv().coupons.split("\n").map(x=>x.split("=").map(y=>y.trim())).find(x=>x[0]===c.toUpperCase());return l?Number(l[1]):null},
       async trackOrder(n,m){return state.orders.find(o=>o.no===n&&o.customer.mobile===m)||null},
       async report(){const d=[...state.orders,...(state.archive||[])].filter(o=>o.status==="done"),q={};d.forEach(o=>o.items.forEach(i=>q[i.name]=(q[i.name]||0)+i.qty));return {periods:[{name:"كل الوقت",count:d.length,total:d.reduce((a,o)=>a+o.total-(o.fee||0),0)}],top:Object.entries(q).map(([name,qty])=>({name,qty}))}},
-      async purgeStatus(){const p=state.purge||={last_at:null,last_count:0};return {last_at:p.last_at,last_count:p.last_count}},
       testNotify:no("الإشعار"),recover:no("استرجاع كلمة السر"),
       async load(admin){return {status:{active:true},settings:normalizeSettings(state.settings),products:state.products.map(normalizeProduct).filter(p=>admin||!p.hidden)}},
       async hasAccount(){return !!state.pass},async isLoggedIn(){return sessionStorage.getItem("shop_session")===state.pass&&!!state.pass},
@@ -34,7 +33,7 @@ const DB = (() => {
       async createOrder(items,c){const rows=items.map(x=>({...x,...state.products.find(p=>p.id===x.id)}));const o={id:newId("o"),no:(state.seq=Math.max(state.seq||1000,...state.orders.map(o=>o.no))+1),createdAt:new Date().toISOString(),status:"new",customer:c,items:rows,...orderTotals(rows,state.settings,c.gov)};const pct=c.coupon&&await api.checkCoupon(c.coupon);if(pct){o.coupon=c.coupon;o.discount=Math.round(o.sub*pct/100);o.total-=o.discount}if(c.payment==="deposit")o.customer={...c,deposit:depositAmount(state.settings,o.total)};state.orders.unshift(o);return o},
       async listOrders(closedLimit=Infinity){let n=0;return state.orders.filter(o=>!CLOSED.includes(o.status)||++n<=closedLimit)},
       async closedCounts(){const c=s=>state.orders.filter(o=>o.status===s).length;return {done:c("done"),cancelled:c("cancelled")}},async setOrderStatus(id,status){state.orders=state.orders.map(o=>o.id===id?{...o,status,doneAt:status==="done"?(o.status==="done"&&o.doneAt||Date.now()):null}:o)},async deleteOrder(id){const o=state.orders.find(x=>x.id===id);if(o?.status==="done"){const {status,createdAt,total,fee,items}=o;(state.archive||=[]).push({status,createdAt,total,fee,items})}state.orders=state.orders.filter(x=>x.id!==id)}};
-    for(const k of ["register","renameSections","saveSettings","saveProduct","deleteProduct","createOrder","cancelOrder","setOrderStatus","deleteOrder","savePrivate","requestStock","deleteRequest","purgeStatus"]){const f=api[k].bind(api);api[k]=async(...a)=>{const r=await f(...a);localStorage.setItem("demo_store",JSON.stringify(state));return r}}
+    for(const k of ["register","renameSections","saveSettings","saveProduct","deleteProduct","createOrder","cancelOrder","setOrderStatus","deleteOrder","savePrivate","requestStock","deleteRequest"]){const f=api[k].bind(api);api[k]=async(...a)=>{const r=await f(...a);localStorage.setItem("demo_store",JSON.stringify(state));return r}}
     return api;
   }
   function remote(){
@@ -127,7 +126,6 @@ const DB = (() => {
       async deleteRequest(w){const sid=await shopId(),e=encodeURIComponent;await must(owner(`/rest/v1/stock_requests?shop_id=eq.${sid}&product_id=eq.${e(w.product_id)}&want=eq.${e(w.want)}&mobile=eq.${e(w.mobile)}`,{method:"DELETE",headers:{Prefer:"return=representation"}}))},
       async recover(email){return send("/auth/v1/recover?redirect_to="+encodeURIComponent(location.href.split("#")[0]),{method:"POST",body:{email}})},
       async resetPassword(token,password){return send("/auth/v1/user",{method:"PUT",body:{password},token})},
-      async purgeStatus(){return owner("/rest/v1/rpc/purge_status",{method:"POST",body:{p_shop_id:await shopId()}})},
       async latestOrder(){return owner("/rest/v1/orders?shop_id=eq."+await shopId()+"&select=id&order=created_at.desc&limit=1")},
       async countNew(){return (await owner("/rest/v1/orders?shop_id=eq."+await shopId()+"&status=eq.new&select=id")).length},
       async report(){return owner("/rest/v1/rpc/sales_report",{method:"POST",body:{p_shop_id:await shopId()}})},
@@ -153,5 +151,5 @@ const DB = (() => {
       async deleteOrder(id){dropCache();const sid=await shopId();await must(owner("/rest/v1/orders?shop_id=eq."+sid+"&id=eq."+encodeURIComponent(id),{method:"DELETE",headers:{Prefer:"return=representation"}}))}
     };
   }
-  return URL_&&KEY?(SLUG?remote():{mode:"remote",load:async()=>{throw Error("رابط المتجر ناقص: أضف ?shop=slug")},hasAccount:async()=>true,isLoggedIn:async()=>false,login:async()=>{throw Error("رابط المتجر ناقص: أضف ?shop=اسم-المحل")}}):local();
+  return URL_&&KEY?(SLUG?remote():{mode:"remote",load:async()=>{throw Error("رابط المتجر ناقص: أضف ?shop=slug")},hasAccount:async()=>true,isLoggedIn:async()=>false,login:async()=>{throw Error("رابط المتجر ناقص: أضف ?shop=اسم-المحل")},recover:async()=>{throw Error("رابط المتجر ناقص: أضف ?shop=اسم-المحل")},resetPassword:async()=>{throw Error("رابط المتجر ناقص: أضف ?shop=اسم-المحل")}}):local();
 })();

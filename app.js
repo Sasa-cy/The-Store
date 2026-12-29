@@ -281,7 +281,6 @@ function showCategory(cat, child = "") {
   $("#sizeFilter").value = "";
   $$("#filters button, #mainNav a, #menuLinks a[data-cat]").forEach(b => b.classList.toggle("active", b.dataset.cat === cat && (!b.dataset.sub || b.dataset.sub === sub)));
   $("#filters .active")?.scrollIntoView({ block: "nearest", inline: "center" });
-  paintTabs();
   refreshList();
 }
 /* كل قسم خطوة في المتصفح، علشان زر الرجوع يرجّع للرئيسية */
@@ -294,8 +293,6 @@ function setCategory(cat, child = "") {
 function setFavOnly(on, render = true) {
   favOnly = on;
   $("#favFilter").classList.toggle("on", on);
-  $('[data-tab="fav"]').classList.toggle("on", on);
-  paintTabs();
   if (render) refreshList();
 }
 
@@ -336,8 +333,6 @@ function setSearchOpen(open) {
   $(".header-row").classList.toggle("search-open", open);
   $("#searchBtn").setAttribute("aria-expanded", open);
 }
-
-function paintTabs() { $('.tabbar a[href="#home"]').classList.toggle("on", !favOnly && !category); }
 
 /* الرئيسية: تخرج من المفضلة والبحث والقسم وتطلع لأول الصفحة */
 function goHome() {
@@ -510,7 +505,8 @@ async function share(p) {
 
 /* ---------- الحقيبة والطلب ---------- */
 const feeText = fee => fee === null ? "يتحدد عند التأكيد" : fee === 0 ? "مجاني" : money(fee);
-const totals = () => orderTotals(bagRows().map(x => ({ price: findProduct(x.id).price, qty: x.qty })), data.settings, $("#orderForm").elements.gov.value);
+/* الحقيبة ممكن يكون فيها منتج اتحذف أو اتخفى ولسه ما اتشالش منها */
+const totals = () => orderTotals(bagRows().flatMap(x => { const p = findProduct(x.id); return p ? [{ price: p.price, qty: x.qty }] : []; }), data.settings, $("#orderForm").elements.gov.value);
 
 /* خطوتين زي المتاجر الكبيرة: الحقيبة، وبعدها بيانات التوصيل */
 function setStep(step) { $("#drawer").dataset.step = step; }
@@ -536,8 +532,6 @@ function renderCart() {
   const count = cart.reduce((a, x) => a + x.qty, 0);
   $("#cartCount").textContent = num(count);
   $("#cartCount").classList.toggle("hidden", !count);
-  $("#tabCount").textContent = num(count);
-  $("#tabCount").classList.toggle("hidden", !count);
   $("#cartItems").innerHTML = rows.length ? rows.map((x, i) => {
     const p = findProduct(x.id);
     return `<div class="row"><span class="row-img">${picture(p)}</span>
@@ -672,7 +666,7 @@ const layerOpen = () => !!$("#drawer.open, #modal.show, #sideMenu.open");
 const pageUrl = () => location.pathname + location.search;
 let lastFocus = null, closing = false;
 
-const behind = on => $$("body > main, body > header, body > footer, body > .tabbar").forEach(el => el.inert = on);
+const behind = on => $$("body > main, body > header, body > footer").forEach(el => el.inert = on);
 function showLayer(sel) {
   if (!layerOpen()) lastFocus = document.activeElement;
   $("#drawer").classList.toggle("open", sel === "#drawer");
@@ -796,7 +790,12 @@ function bind() {
       if (target === "#home") return goHome();
       if (cat) setCategory(cat, child);
       if (cat) scrollTo({ top: 0, behavior: "instant" });
-      else $(target)?.scrollIntoView();
+      else {
+        const el = $(target);
+        el?.scrollIntoView();
+        /* رابط التخطي لازم ينقل التركيز لمستخدم الكيبورد */
+        if (link.classList.contains("skip")) el?.focus({ preventScroll: true });
+      }
     };
     if (layerOpen()) { closeAll(); setTimeout(move, 120); } else move();
   });
@@ -841,12 +840,6 @@ function bind() {
   $("#favFilter").onclick = showFavs;
   $("#menuBtn").onclick = () => openLayer("#sideMenu");
   $("#cartOpen").onclick = openCart;
-  $(".tabbar").onclick = e => {
-    const tab = e.target.closest("button")?.dataset.tab;
-    if (tab === "menu") openLayer("#sideMenu");
-    if (tab === "fav") showFavs();
-    if (tab === "cart") openCart();
-  };
   $("#cartClose").onclick = $("#modalClose").onclick = $("#menuClose").onclick = $("#overlay").onclick = closeAll;
   $("#stepBack").onclick = () => { setStep("bag"); renderCart(); };
   $("#cartItems").onclick = e => {
@@ -918,10 +911,21 @@ function bind() {
   addEventListener("scroll", () => $("#header").classList.toggle("scrolled", scrollY > 8), { passive: true });
 }
 
+let usable = false; /* المتجر ظاهر وأزراره شغالة */
+function showFailure(message) {
+  document.body.classList.add("failed");
+  $("#grid").innerHTML = "";
+  $("#gridTitle").textContent = "المتجر مش متاح دلوقتي";
+  $("#emptyText").textContent = message;
+  $("#resetFilters").textContent = "حاول تاني";
+  $("#resetFilters").classList.remove("hidden");
+  $("#resetFilters").onclick = () => location.reload();
+  $("#empty").classList.remove("hidden");
+}
+
 async function start() {
   $("#orderForm").elements.gov.append(...GOVS.map(g => new Option(g)));
   cart = readList(CART_KEY);
-  paintTabs();
   favs = readList(FAV_KEY);
   /* بيانات الزبون بتتمسح من الجهاز بعد ١٥ يوم من آخر تعديل، ومحاولة الطلب المعلقة بعد يوم */
 const dropStore = key => { try { localStorage.removeItem(key); } catch {} };
@@ -938,23 +942,17 @@ Object.entries(savedCustomer || {}).forEach(([k, v]) => { if (!SAVED_FIELDS.incl
   category = history.state?.cat || "";
   sub = history.state?.sub || "";
   /* لو الزبون زار قبل كده: المتجر يظهر فورًا من النسخة المحفوظة، والتحديث في الخلفية */
-  const saved = !location.hash && DB.cached?.(), ready = () => document.documentElement.classList.remove("loading");
-  if (saved) { paint(saved); bind(); ready(); }
+  let saved = !location.hash && DB.cached?.();
+  const ready = () => document.documentElement.classList.remove("loading");
+  /* نسخة محفوظة بايظة ما توقفش المتجر: نتجاهلها ونحمّل من جديد */
+  if (saved) try { paint(saved); } catch (e) { console.error(e); saved = null; loadedAt = 0; }
+  if (saved) { bind(); usable = true; ready(); }
   const ok = await reload();
   ready();
-  if (!ok && !saved) {
-    document.body.classList.add("failed");
-    $("#grid").innerHTML = "";
-    $("#gridTitle").textContent = "المتجر مش متاح دلوقتي";
-    $("#emptyText").textContent = loadError || "تعذر تحميل المنتجات.";
-    $("#resetFilters").textContent = "حاول تاني";
-    $("#resetFilters").classList.remove("hidden");
-    $("#resetFilters").onclick = () => location.reload();
-    $("#empty").classList.remove("hidden");
-    return;
-  }
+  if (!ok && !saved) return showFailure(loadError || "تعذر تحميل المنتجات.");
   if (saved) return;
   bind();
+  usable = true;
   if (location.hash.startsWith("#p=")) {
     /* رابط منتج مباشر: زر الرجوع يقفل المنتج ويفضل في المتجر */
     const id = location.hash.slice(3);
@@ -963,4 +961,8 @@ Object.entries(savedCustomer || {}).forEach(([k, v]) => { if (!SAVED_FIELDS.incl
   }
   else if (location.hash.length > 1) $(`[id="${CSS.escape(location.hash.slice(1))}"]`)?.scrollIntoView();
 }
-start();
+start().catch(e => {
+  console.error(e);
+  document.documentElement.classList.remove("loading");
+  if (!usable) showFailure("حصلت مشكلة في عرض المتجر.");
+});

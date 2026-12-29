@@ -3,7 +3,7 @@ const PRIVATE = ["notify_phone", "notify_key", "coupons", "tg_token", "tg_chat"]
 let settingsDirty = false, saving = false, secret = null, formDirty = false, busyImages = 0;
 const CLOSED_PAGE = 300;
 let closedLimit = CLOSED_PAGE, closedTotal = { done: 0, cancelled: 0 }, loadedAll = false, lastFull = 0;
-let shownOrders = 50, purge = null, onlyOut = false, orderFilter = "", ordersLoaded = false, wanted = [];
+let shownOrders = 50, onlyOut = false, orderFilter = "", ordersLoaded = false, wanted = [];
 const SWATCHES = ["#8a5a3b","#141312","#b23a48","#e0576b","#d9480f","#e8890c","#b08900","#2f7d4f","#0f766e","#0e7490","#1d4ed8","#4338ca","#7c3aed","#a21caf","#be185d","#475569"];
 let data, orders = [], images = [], custLog = null, blocked = null, editId = "", editBase = null, pictures = { logo: "", heroImage: "" };
 const STATUS = { new: "جديد", confirmed: "تم التأكيد", shipped: "في الشحن", done: "تم التسليم", cancelled: "ملغي" };
@@ -376,7 +376,6 @@ function renderOrders() {
     ${blocked?.includes(o.customer.mobile) ? '<p class="held">🚫 الرقم ده محظور</p>' : o.status === "new" && o.customer.review ? `<p class="held">⚠️ مراجعة: ${esc(o.customer.review)}</p>` : ""}
     ${o.customer.notes ? `<p>ملاحظات: ${esc(o.customer.notes)}</p>` : ""}
     <ul>${o.items.map(x => `<li>${esc(x.name)} × ${num(x.qty)} ${[x.size, x.color].filter(Boolean).map(esc).join(" · ")}</li>`).join("")}</ul>
-    ${purgeDate(o) ? `<p class="paid">هيتمسح يوم ${shortDate(purgeDate(o))}</p>` : ""}
     ${o.discount ? `<p>خصم ${esc(o.coupon)}: ${money(o.discount)}</p>` : ""}
     <p class="total"><span>الإجمالي</span><span>${money(o.total)}${o.fee === null ? " + التوصيل" : ""}</span></p>
     ${o.status === "new" && o.stockHeld === false ? `<p class="held">${o.customer.payment === "cod" ? "⚠️ الكمية مش محجوزة للطلب ده، وهتتخصم لما تأكد." : o.customer.noHold ? "الكمية مش محجوزة وهتتخصم لما تأكد. راجع التحويل قبل التأكيد." : "⏰ مدة الحجز خلصت والكمية رجعت للمخزون. راجع التحويل قبل ما تأكد."}</p>` : ""}
@@ -402,14 +401,9 @@ function renderOrders() {
 if (window.top !== window.self) document.documentElement.replaceChildren();
 
 /* المسح التلقائي متوقف: الطلبات بتفضل محفوظة لحد ما صاحب المتجر يمسحها */
-const DAY = 864e5;
-const shortDate = v => new Date(v).toLocaleDateString("ar-EG-u-nu-latn", { day: "numeric", month: "long" });
-function purgeDate() { return 0; }
 function renderPurge() {
   $("#purgeNote").innerHTML = "<b>المسح التلقائي متوقف.</b><span>الطلبات بتفضل محفوظة لحد ما تمسحها بإيدك.</span>";
   $("#purgeNote").classList.toggle("hidden", orderFilter !== "done");
-  $("#purgeAlert").innerHTML = "";
-  $("#purgeAlert").classList.add("hidden");
 }
 
 function printInvoice(o) {
@@ -441,8 +435,6 @@ async function fetchOrders() {
 
 async function loadOrders(button) {
   await run(button, async () => {
-    /* قبل القراءة: لو ميعاد المسح جه بيتنفذ. null = ملف store-database-structure.sql لسه متشغلش */
-    purge = await DB.purgeStatus().catch(e => e.status === 404 ? null : {});
     [, custLog] = await Promise.all([fetchOrders(), DB.customerLog().catch(() => null)]);
     /* null = ملف v54-antifake.sql لسه متشغلش */
     blocked = await DB.listBlocked().then(r => r && r.map(x => x.mobile)).catch(() => null);
@@ -474,8 +466,6 @@ async function changeStatus(id, status) {
 async function pollOrders() {
   if (!ordersLoaded || saving || document.hidden || $("#app").classList.contains("hidden") || document.activeElement?.closest("#orders")) return;
   try {
-    /* طلب ميعاد مسحه جه واللوحة مفتوحة: حدّث القايمة علشان مايفضلش ظاهر */
-    if (orders.some(o => purgeDate(o) && purgeDate(o) <= Date.now())) return await loadOrders();
     if (remote()) {
       const ids = await DB.newIds(), mine = orders.filter(o => o.status === "new").map(o => o.id);
       const fresh = ids.filter(x => !mine.includes(x)), left = mine.filter(x => !ids.includes(x));
@@ -784,11 +774,7 @@ async function start() {
     touchSettings();
   };
   $("#settingsForm").onsubmit = e => e.preventDefault();
-  $$("[data-jump]").forEach(b => b.onclick = () => $("#" + b.dataset.jump).scrollIntoView({ behavior: "smooth" }));
-  $("#copyLink").onclick = async () => {
-    const url = new URL("index.html?shop=" + encodeURIComponent(new URLSearchParams(location.search).get("shop") || ""), location.href).href;
-    try { await navigator.clipboard.writeText(url); toast("تم نسخ الرابط"); } catch { prompt("رابط الزبائن:", url); }
-  };
+  $("#copyLink").onclick = () => copyText(shopUrl(), "تم نسخ الرابط");
   buildSettingsMenu();
   $$(".tabs button").forEach(b => b.onclick = () => {
     $$(".tabs button").forEach(x => x.classList.toggle("active", x === b));
@@ -811,7 +797,6 @@ async function start() {
   };
   $("#adminSearch").oninput = render;
   $("#exportOrders").onclick = () => exportOrders();
-  $("#app").addEventListener("click", e => { if (e.target.closest("[data-export]")) exportOrders(); });
   $("#stats").onclick = e => {
     const i = [...$("#stats").children].indexOf(e.target.closest("#stats > div"));
     if (i < 0) return;

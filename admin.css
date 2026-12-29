@@ -137,7 +137,7 @@ body.panel:has(.savebar:not(.hidden)){padding-bottom:180px}
   #app:not(.hidden){display:grid;grid-template-columns:230px minmax(0,1fr);grid-template-rows:auto auto auto auto auto 1fr;column-gap:20px}
   #app>*{grid-column:2}
   #app>.panel-head{grid-column:1/-1;grid-row:1}
-  #subNotice{grid-row:2}#purgeAlert{grid-row:3}#demo{grid-row:4}#stats{grid-row:5}
+  #subNotice{grid-row:2}#demo{grid-row:4}#stats{grid-row:5}
   #app>[data-section]{grid-row:6;min-width:0}
   #app>.tabs{grid-column:1;grid-row:2/7;align-self:start;position:sticky;top:12px;display:flex;flex-direction:column;gap:4px;padding:10px;border:1px solid var(--line);border-radius:16px}
   .tabs button{flex-direction:row;gap:12px;padding:12px 14px;font-size:14px}
